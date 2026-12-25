@@ -21,11 +21,11 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 /* Gebirgskette = Wochenvorschau */
 .week{position:relative;margin:14px -14px 0;height:168px}
 .week svg{position:absolute;inset:0;width:100%;height:100%}
-.week .days{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,1fr)}
-.week button{border:0;border-radius:0;background:none;padding:0 0 8px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;line-height:1.2;color:var(--mute);font-size:14px;min-width:0}
-.week button b{font-size:16px;color:inherit}
+.week .days{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr)}
+.week button{border:0;border-radius:0;background:none;padding:0 0 8px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;line-height:1.2;color:var(--mute);font-size:13px;min-width:0}
+.week button b{font-size:15px;color:inherit}
 .week button[aria-pressed=true]{color:var(--ink);background:linear-gradient(transparent,color-mix(in srgb,var(--act) 16%,transparent))}
-.week button[aria-pressed=true]::after{content:"";position:absolute;bottom:0;height:4px;width:calc(100%/7);background:var(--act)}
+.week button[aria-pressed=true]::after{content:"";position:absolute;bottom:0;height:4px;width:calc(100%/8);background:var(--act)}
 .week .st{font-size:13px;color:var(--sun);font-weight:700}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;width:100%;text-align:left;display:block}
 .row{display:flex;align-items:center;gap:12px}
@@ -43,7 +43,7 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 .det .row{justify-content:space-between}
 .bar{height:6px;border-radius:3px;background:var(--off);margin:6px 0;overflow:hidden}
 .bar b{display:block;height:100%;background:var(--ridge2)}
-.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px;margin:10px 0}
+.mini{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;text-align:center;font-size:13px;margin:10px 0}
 .mini div{padding:6px 0;border-radius:8px;border:1px solid var(--line)}
 .mini .on{border:2px solid var(--act)}
 .mini b{display:block;font-size:17px}
@@ -62,3 +62,4 @@ label.f span{display:flex;justify-content:space-between;margin-bottom:4px}
 a{color:var(--act)}
 .links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
 .links a{padding:10px 0}
+.pts~small{display:block;text-align:right}

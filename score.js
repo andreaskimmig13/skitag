@@ -5,11 +5,10 @@
   const DEFAULTS = {
     weights: { piste: 30, schnee: 30, wetter: 20, wind: 10 },
     skiFrom: 9, skiTo: 16,
-    fullKm: 40,
     ko: {
       regen:   { on: true, mm: 1, stars: 1 },
       wind:    { on: true, kmh: 70, hours: 3, stars: 2 },
-      betrieb: { on: true, pct: 25, km: 15, stars: 2 },
+      betrieb: { on: true, pct: 25, stars: 2 },
       schnee:  { on: true, min: 20, stars: 2 },
       nebel:   { on: true, pct: 80, sight: 300, stars: 2 },
       offen:   { on: true, stars: 3 } // kein Pistenstand bekannt
@@ -20,6 +19,9 @@
   const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
   const stars = p => p == null ? 0 : clamp(Math.floor(p / 20) + 1, 1, 5);
   const capPoints = s => s * 20 - 1;
+  const fmt = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
+  const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
   function lerp(x, pts) {
     if (x <= pts[0][0]) return pts[0][1];
     for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) {
@@ -29,73 +31,113 @@
     return pts[pts.length - 1][1];
   }
 
-  // Niederschlag nach Temperatur auf Pistenmitte aufteilen: über 1,5 °C Regen, unter 0,5 °C Schnee
-  const rainShare = t => clamp(t - 0.5, 0, 1);
+  // Regenanteil nach Feuchttemperatur: bis 0,3 °C Schnee, ab 1,3 °C Regen
+  const rainShare = wb => clamp(wb - 0.3, 0, 1);
 
-  // Schneezustand Stunde für Stunde fortschreiben (Pistenmitte)
-  const COND = { powder: 88, fresh: 88, packed: 75, artificial: 58, hard: 52, variable: 50,
-    windblown: 50, spring: 45, wet: 38, crust: 35, no_snow: 10 };
-
-  function snowSeries(h, opt) {
-    let q = 60, ice = 0, wet = 0;
+  /* Schneezustand Stunde für Stunde auf einer Höhe.
+     F lockerer Neuschnee (cm), W Nässe 0–1, I Vereisung 0–1, D Abnutzung 0–25 */
+  function snowSeries(h, opt = {}) {
+    let F = 0, W = 0, I = 0, D = 4;
     const out = [];
     for (let i = 0; i < h.time.length; i++) {
-      const t = h.temperature_2m[i], p = h.precipitation[i] || 0;
-      const rain = p * rainShare(t), snow = (p - rain) * 0.7; // cm
-      q += snow * 3 - rain * 4;
-      if (t > 2) q -= (t - 2) * 0.4;
-      if (t < -2 && q < 75) q += 0.15;
-      if (rain > 0.1 || t > 1.5) wet = Math.min(10, wet + rain * 2 + Math.max(0, t - 1.5) * 0.3);
-      if (t < -0.5 && wet > 1) { ice = Math.min(30, ice + wet * 3); wet = 0; }
-      if (snow > 0) ice = Math.max(0, ice - snow * 4);
-      if (+h.time[i].slice(11, 13) === 3) { // nächtliche Präparierung
-        ice *= 0.65;
-        if (q < 60) q += (60 - q) * 0.2; else q -= (q - 60) * 0.12;
+      const t = h.temperature_2m[i], wb = h.wet_bulb_temperature_2m?.[i] ?? t - 1, p = h.precipitation[i] || 0;
+      const cc = (h.cloud_cover?.[i] ?? 50) / 100, sun = (h.sunshine_duration[i] || 0) / 3600, hr = +h.time[i].slice(11, 13);
+      const rain = p * rainShare(wb), snow = (p - rain) * clamp(0.7 - wb * 0.04, 0.6, 1.1);
+      const night = hr < 7 || hr > 17, surface = t - (night ? 3 * (1 - cc) : 0); // klare Nacht kühlt den Schnee aus
+      W = clamp(W + rain * 0.05 + Math.max(0, t) * 0.012 + (t > -2 ? sun * 0.012 : 0), 0, 1);
+      F = Math.max(0, (F + snow) * (1 - 0.012 - (t > 0 ? 0.03 : 0)) - rain * 2);
+      D = clamp(D + rain * 0.4 + Math.max(0, t - 1) * 0.08 - snow * 0.8, 0, 25);
+      if (surface < -0.5 && W > 0) { const z = Math.min(W, 0.04 * -surface); W -= z; I = clamp(I + z * 0.8, 0, 1); }
+      if (t > 0.5) I = clamp(I - t * 0.03, 0, 1);
+      if (hr === 4) { I *= 0.65; W *= 0.85; D *= 0.93; } // Präparierung
+      if (opt.condAt === i) { // Meldung des Gebiets, zum Zeitpunkt der Meldung
+        const c = opt.cond;
+        if (c === 'hard' || c === 'crust' || c === 'windblown') I = Math.max(I, 0.35);
+        else if (c === 'wet' || c === 'spring') W = Math.max(W, 0.35);
+        else if (c === 'packed') { W *= 0.6; I *= 0.6; }
+        else if (c === 'powder' || c === 'fresh') F = Math.max(F, 4);
+        else if (c === 'no_snow') D = 25;
       }
-      q = clamp(q, 10, 100);
-      // gemeldeter Zustand vor Ort korrigiert die Rechnung einmalig
-      if (opt.condAt === i && COND[opt.cond] != null) { q = (q + COND[opt.cond]) / 2; if (COND[opt.cond] > 60) ice /= 2; }
-      const slush = t > 3 ? (t - 3) * 4 : 0;
-      out.push({ v: clamp(q - ice - slush, 0, 100), ice, slush, snow, rain });
+      const ice = I * Math.exp(-F / 8), dry = clamp(1 - Math.max(0, t) / 2, 0, 1);
+      out.push({ v: clamp(72 + 20 * (1 - Math.exp(-F / 7)) * dry * (1 - W) + (t < -3 ? 4 : 0) - 45 * W - 42 * ice - D, 0, 100),
+        F, W, I: ice, D, snow, rain });
     }
     return out;
   }
 
-  /* resort: {status:'open'|'closed'|'unknown', openKm,totalKm, openShare, depthCm, cond}
-     mid/top: stündliche Reihen; day: 'YYYY-MM-DD' */
-  function scoreDay(resort, mid, top, day, cfg, series) {
-    const idx = [];
-    mid.time.forEach((t, i) => {
-      const hr = +t.slice(11, 13);
-      if (t.slice(0, 10) === day && hr >= cfg.skiFrom && hr < cfg.skiTo) idx.push(i);
-    });
+  /* ---------- Prognose der offenen Pisten ----------
+     Anteil der gesperrten Pisten, der nach 1/2/3/4 Tagen wieder offen ist.
+     Gemessen an 116 Rückgangstagen in 119 Alpengebieten, 27.11.–24.12.2026. */
+  const RECOVER = { sturm: [0.7, 0.85, 0.95, 1], schneefall: [0.65, 0.9, 1, 1], tauwetter: [0.15, 0.8, 1, 1], unklar: [0.2, 0.3, 0.6, 0.8] };
+
+  // hist: [{day, share}] aufsteigend, letzter Eintrag = aktuelle Meldung; h: {mid, top}
+  function analyseOpening(hist, h) {
+    const cur = hist[hist.length - 1], prev = hist.slice(0, -1).filter(x => dayDiff(x.day, cur.day) <= 4);
+    const best = prev.length ? Math.max(...prev.map(x => x.share)) : cur.share;
+    const wk = hist.filter(x => dayDiff(x.day, cur.day) <= 7);
+    const rise = wk.length > 2 ? (cur.share - wk[0].share) / Math.max(1, dayDiff(wk[0].day, cur.day)) : 0;
+    const a = { cur: cur.share, day: cur.day, best, rise, drop: best - cur.share >= 0.1, cause: null };
+    if (!a.drop) { a.cause = rise * 7 >= 0.05 ? 'aufbau' : 'dauerhaft'; return a; }
+    // Tag mit dem stärksten Rückgang
+    const list = [...prev, cur]; let fall = 0; a.fallDay = cur.day;
+    for (let i = 1; i < list.length; i++) if (list[i - 1].share - list[i].share > fall) { fall = list[i - 1].share - list[i].share; a.fallDay = list[i].day; }
+    const at = h ? h.mid.time.indexOf(a.fallDay + 'T08:00') : -1;
+    if (at < 24) { a.cause = 'unklar'; return a; }
+    const g = h.top.wind_gusts_10m.slice(at, at + 8).filter(v => v != null).sort((x, y) => y - x).slice(0, 3);
+    let snow = 0, rain = 0, temp = 0;
+    for (let i = at - 24; i < at + 8; i++) {
+      const wb = h.mid.wet_bulb_temperature_2m?.[i] ?? h.mid.temperature_2m[i] - 1, p = h.mid.precipitation[i] || 0;
+      rain += p * rainShare(wb); snow += p * (1 - rainShare(wb)) * 0.8; temp += h.mid.temperature_2m[i] / 32;
+    }
+    a.gust = avg(g); a.snow = snow; a.rain = rain;
+    a.cause = a.gust >= 55 ? 'sturm' : snow >= 12 ? 'schneefall' : rain > 3 || temp > 1 ? 'tauwetter' : 'unklar';
+    return a;
+  }
+  function forecastShare(a, day, gust) {
+    const n = dayDiff(a.day, day);
+    if (n <= 0) return a.cur;
+    let s = a.cur;
+    if (a.drop) s += (a.best - a.cur) * RECOVER[a.cause][Math.min(n, 4) - 1];
+    // unter 75 % öffnen Gebiete im Schnitt gut 1 Prozentpunkt pro Tag dazu, halb nach eigenem Trend
+    if (s < 0.75) s = Math.min(0.75, s + n * (0.006 + 0.5 * clamp(a.rise, 0, 0.03)));
+    if (gust >= 80) s *= 0.92;
+    return clamp(s, 0, 1);
+  }
+
+  /* rs: {status, totalKm, share, opening, depthCm}; h: {low, mid, high, top}; series: {low, mid, high} */
+  function scoreDay(rs, h, day, cfg, series) {
+    const mid = h.mid, top = h.top, idx = [];
+    mid.time.forEach((t, i) => { const hr = +t.slice(11, 13); if (t.slice(0, 10) === day && hr >= cfg.skiFrom && hr < cfg.skiTo) idx.push(i); });
     if (!idx.length) return null;
-    const start = idx[0];
+    const start = idx[0], c = {}, raw = {};
     const range = (a, b) => { const r = []; for (let i = Math.max(0, a); i < b; i++) r.push(i); return r; };
     const sum = (ix, f) => ix.reduce((s, i) => s + f(i), 0);
-    const c = {}, raw = {};
+    const g = idx.map(i => top.wind_gusts_10m[i]).filter(v => v != null).sort((a, b) => b - a);
+    const g3 = g.length ? avg(g.slice(0, 3)) : null;
 
-    // 1) Pisten & Betrieb
-    const share = resort.openKm != null && resort.totalKm ? resort.openKm / resort.totalKm : resort.openShare;
-    const km = resort.openKm != null ? resort.openKm : (share != null && resort.totalKm ? share * resort.totalKm : null);
-    raw.share = share; raw.km = km;
-    c.piste = resort.status === 'open' && share != null
-      ? 50 * clamp(share, 0, 1) + 50 * clamp((km || 0) / cfg.fullKm, 0, 1) : null;
+    // 1) Pisten: immer relativ zum ganzen Gebiet
+    raw.share = rs.status !== 'open' ? null : rs.opening ? forecastShare(rs.opening, day, g3) : rs.share;
+    raw.km = raw.share != null && rs.totalKm ? raw.share * rs.totalKm : null;
+    raw.isForecast = !!rs.opening && dayDiff(rs.opening.day, day) > 0;
+    c.piste = raw.share != null ? 100 * clamp(raw.share, 0, 1) : null;
 
-    // 2) Schnee
-    raw.fresh24 = sum(range(start - 24, start), i => series[i].snow);
-    raw.rain48 = sum(range(start - 48, start), i => series[i].rain);
-    raw.ice = avg(idx.map(i => series[i].ice));
-    raw.slush = avg(idx.map(i => series[i].slush));
-    let s = avg(idx.map(i => series[i].v));
-    if (resort.depthCm != null) s -= resort.depthCm < 20 ? 25 : resort.depthCm < 40 ? 12 : 0;
+    // 2) Schnee: unterer, mittlerer und oberer Pistenbereich
+    const W = { low: 0.25, mid: 0.4, high: 0.35 };
+    let s = 0; raw.zone = {};
+    for (const z in W) {
+      const q = k => avg(idx.map(i => series[z][i][k])), v = q('v'); s += W[z] * v;
+      raw.zone[z] = q('W') > 0.3 ? 'nass und sulzig' : q('I') > 0.22 ? 'hart bis eisig' : q('F') >= 5 ? 'frisch verschneit' : 'griffig';
+    }
+    raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
+    raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
+    if (rs.depthCm != null) s -= rs.depthCm < 20 ? 20 : rs.depthCm < 40 ? 8 : 0;
     c.schnee = clamp(s, 0, 100);
 
     // 3) Sicht & Wetter
     raw.sunH = sum(idx, i => (mid.sunshine_duration[i] || 0) / 3600);
     raw.temp = avg(idx.map(i => mid.temperature_2m[i]));
-    raw.rainDay = sum(idx, i => series[i].rain);
-    raw.snowDay = sum(idx, i => series[i].snow);
+    raw.rainDay = sum(idx, i => series.mid[i].rain);
+    raw.snowDay = sum(idx, i => series.mid[i].snow);
     const vis = idx.map(i => mid.visibility[i]).filter(v => v != null);
     raw.vis = vis.length ? [...vis].sort((a, b) => a - b)[Math.floor(vis.length / 2)] : null;
     const visScore = vis.length ? avg(vis.map(v => clamp(Math.log(Math.max(v, 200) / 200) / Math.log(25), 0, 1))) : 0.5;
@@ -103,35 +145,30 @@
       - raw.rainDay * 10 - raw.snowDay * 2 - Math.max(0, -12 - raw.temp) * 3, 0, 100);
 
     // 4) Wind (Mittel der drei stärksten Stunden am Berg)
-    const g = idx.map(i => top.wind_gusts_10m[i]).filter(v => v != null).sort((a, b) => b - a);
     raw.gust = g[0];
-    c.wind = g.length ? lerp(avg(g.slice(0, 3)), [[30, 100], [50, 60], [70, 20], [85, 0]]) : null;
+    c.wind = g3 != null ? lerp(g3, [[30, 100], [50, 60], [70, 20], [85, 0]]) : null;
 
     // Gesamt: fehlende Kriterien werden herausgerechnet
     let w = 0, total = 0;
-    for (const k of Object.keys(cfg.weights)) if (c[k] != null) { w += cfg.weights[k]; total += cfg.weights[k] * c[k]; }
+    for (const k of Object.keys(c)) if (c[k] != null) { w += cfg.weights[k]; total += cfg.weights[k] * c[k]; }
     const rawTotal = w ? total / w : null;
 
     // Grenzwerte
-    const ko = [];
-    const K = cfg.ko;
+    const ko = [], K = cfg.ko;
     const hit = (k, text) => ko.push({ k, stars: K[k].stars, text });
     if (K.regen.on && raw.rainDay >= K.regen.mm) hit('regen', `Regen bis Pistenmitte (${fmt(raw.rainDay)} mm)`);
     if (K.wind.on && g.filter(v => v >= K.wind.kmh).length >= K.wind.hours) hit('wind', `Sturmböen bis ${Math.round(g[0])} km/h`);
-    if (K.betrieb.on && c.piste != null && share * 100 < K.betrieb.pct && (km == null || km < K.betrieb.km))
-      hit('betrieb', km != null ? `Nur ${fmt(km)} km offen` : `Nur ${Math.round(share * 100)} % offen`);
+    if (K.betrieb.on && raw.share != null && raw.share * 100 < K.betrieb.pct) hit('betrieb', `Nur ${Math.round(raw.share * 100)} % der Pisten offen`);
     if (K.schnee.on && c.schnee < K.schnee.min) hit('schnee', 'Schlechter Schnee');
     raw.fogShare = vis.length ? vis.filter(v => v < K.nebel.sight).length / vis.length : 0;
     if (K.nebel.on && vis.length && raw.fogShare * 100 >= K.nebel.pct) hit('nebel', 'Fast ganztags Nebel');
-    if (K.offen.on && resort.status !== 'closed' && c.piste == null) hit('offen', 'Pistenstand unbekannt');
+    if (K.offen.on && rs.status !== 'closed' && c.piste == null) hit('offen', 'Pistenstand unbekannt');
 
     let points = rawTotal;
     if (points != null) ko.forEach(x => { points = Math.min(points, capPoints(x.stars)); });
-    const closed = resort.status === 'closed';
+    const closed = rs.status === 'closed';
     return { day, c, raw, rawTotal, points, stars: closed ? 0 : stars(points), closed, ko };
   }
-
-  function fmt(x) { return (Math.round(x * 10) / 10).toString().replace('.', ','); }
 
   // Geschlossene ans Ende, dann Punkte, bei Gleichstand der Wert ohne Grenzwert
   function rank(list) {
@@ -139,6 +176,6 @@
       ? (a.r.closed - b.r.closed) || (Math.round(b.r.points) - Math.round(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, snowSeries, scoreDay, rank, stars, fmt };
+  const api = { DEFAULTS, snowSeries, scoreDay, analyseOpening, forecastShare, rank, stars, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

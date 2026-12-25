@@ -1,24 +1,37 @@
 const S = require('./score.js'), A = require('assert');
-function wx(o = {}) { const t = [], n = 11 * 24, h = { time: t, temperature_2m: [], precipitation: [], wind_gusts_10m: [], visibility: [], sunshine_duration: [] };
-  for (let i = 0; i < n; i++) { const d = new Date(Date.UTC(2026, 11, 22, i)).toISOString().slice(0, 16); t.push(d); const x = { t: -5, p: 0, g: 20, v: 20000, s: 3600, ...(o.f ? o.f(d) : {}) };
-    h.temperature_2m.push(x.t); h.precipitation.push(x.p); h.wind_gusts_10m.push(x.g); h.visibility.push(x.v); h.sunshine_duration.push(x.s); } return h; }
-const big = { status: 'open', openKm: 180, totalKm: 200 }, cfg = S.DEFAULTS, D = '2026-12-27';
-const run = (r, f, c = cfg) => { const h = wx({ f }); return S.scoreDay(r, h, h, D, c, S.snowSeries(h, {})); };
-const on = o => d => d.startsWith(D) ? o : {};
-let r = run(big); A(r.stars === 5 && !r.ko.length, 'Traumtag ' + JSON.stringify(r));
-r = run(big, on({ t: 4, p: 1 })); A.equal(r.stars, 1); A.equal(r.ko[0].k, 'regen');
-r = run(big, on({ t: -4, p: 1 })); A(!r.ko.some(k => k.k === 'regen'), 'Schneefall ist kein Regen');
-r = run(big, on({ g: 80 })); A.equal(r.stars, 2); A.equal(r.ko[0].k, 'wind');
-r = run(big, d => d === D + 'T10:00' ? { g: 90 } : {}); A(!r.ko.length, 'eine Sturmstunde reicht nicht');
-r = run(big, on({ v: 100, s: 0 })); A.equal(r.ko[0].k, 'nebel'); A.equal(r.stars, 2);
-r = run({ status: 'open', openKm: 1.7, totalKm: 24 }); A.equal(r.ko[0].k, 'betrieb'); A.equal(r.stars, 2);
-r = run({ status: 'open', openKm: 40, totalKm: 200 }); A(!r.ko.length, '20 % von 200 km ist genug');
-r = run({ status: 'unknown' }); A.equal(r.stars, 3); A.equal(r.c.piste, null);
-r = run(big, d => d < D ? { t: 6, p: 1 } : {}); A(r.c.schnee < 20 && r.stars === 2 && r.ko.some(k => k.k === 'schnee'), 'schlechter Schnee');
-r = run({ status: 'closed' }); A(r.closed && r.stars === 0);
-const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.stars = 3; c.ko.regen.mm = 20; r = run(big, on({ t: 4, p: 1 }), c); A(!r.ko.some(k => k.k === 'regen'), 'Grenzwert einstellbar');
-const cold = run(big).c.schnee, pow = run(big, d => d.startsWith('2026-12-26') ? { p: 1.5 } : {}).c.schnee, icy = run(big, d => d.startsWith('2026-12-25') ? { t: 5, p: 1 } : {}).c.schnee;
-A(pow > cold && cold > icy, `Pulver ${pow} > kalt ${cold} > vereist ${icy}`);
-c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(big, null, c).stars, 0);
+function wx(f = () => ({})) { const h = { time: [], temperature_2m: [], wet_bulb_temperature_2m: [], precipitation: [], wind_gusts_10m: [], visibility: [], sunshine_duration: [], cloud_cover: [] };
+  for (let i = 0; i < 14 * 24; i++) { const d = new Date(Date.UTC(2026, 11, 19, i)).toISOString().slice(0, 16), day = +d.slice(11, 13) >= 8 && +d.slice(11, 13) < 16;
+    const x = { t: -5, p: 0, g: 20, v: 20000, s: day ? 3600 : 0, c: 0, ...(f ? f(d) : {}) };
+    h.time.push(d); h.temperature_2m.push(x.t); h.wet_bulb_temperature_2m.push(x.t - 1); h.precipitation.push(x.p); h.wind_gusts_10m.push(x.g); h.visibility.push(x.v); h.sunshine_duration.push(x.s); h.cloud_cover.push(x.c); } return h; }
+const cfg = S.DEFAULTS, D = '2026-12-28', full = { status: 'open', share: 0.95, totalKm: 100 };
+const run = (rs, f, c = cfg, day = D) => { const w = wx(f), s = S.snowSeries(w); return S.scoreDay(rs, { low: w, mid: w, high: w, top: w }, day, c, { low: s, mid: s, high: s }); };
+const on = o => d => d.startsWith(D) ? o : {}, has = (r, k) => r.ko.some(x => x.k === k);
+let r = run(full); A(r.stars === 5 && !r.ko.length, 'Traumtag');
+r = run(full, on({ t: 4, p: 1 })); A.equal(r.stars, 1); A(has(r, 'regen'));
+r = run(full, on({ t: -4, p: 1 })); A(!has(r, 'regen'));
+r = run(full, on({ g: 80 })); A.equal(r.stars, 2); A(has(r, 'wind'));
+r = run(full, d => d === D + 'T10:00' ? { g: 90 } : {}); A(!r.ko.length);
+r = run(full, on({ v: 100, s: 0 })); A(has(r, 'nebel'));
+// rein relativ: gleiche Quote = gleiche Punkte, egal wie groß
+A.equal(run({ status: 'open', share: 0.4, totalKm: 300 }).c.piste, run({ status: 'open', share: 0.4, totalKm: 3 }).c.piste);
+A(has(run({ status: 'open', share: 0.2, totalKm: 300 }), 'betrieb'));
+r = run({ status: 'unknown' }); A.equal(r.stars, 3);
+A(run({ status: 'closed' }).closed);
+const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.mm = 20; A(!has(run(full, on({ t: 4, p: 1 }), c), 'regen'));
+c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(full, null, c).stars, 0);
+// Schnee
+const q = f => run(full, f).c.schnee, y = '2026-12-27';
+const Q = { kalt: q(), pulver: q(d => d.startsWith(y) ? { p: 1 } : {}), warm: q(on({ t: 6 })), regenFrost: q(d => d.startsWith(y) ? { t: 4, p: 1 } : {}), tauwoche: q(d => d >= '2026-12-25' ? { t: 6, p: .3 } : {}) };
+A(Q.pulver > Q.kalt && Q.kalt > Q.warm && Q.warm > Q.tauwoche && Q.kalt > Q.regenFrost, JSON.stringify(Q));
+// Prognose der Öffnung
+const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
+let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');
+let f = [0, 1, 2, 3, 4].map(n => S.forecastShare(a, S.addDays('2026-12-24', n), 20)); A(f[0] === .42 && f[1] > .65 && f[2] > f[1] && f[4] <= .87, f.join());
+A.equal(an([.86, .86, .4], d => d.startsWith('2026-12-24') ? { g: 75 } : {}).cause, 'sturm');
+A.equal(an([.86, .86, .4], d => d >= '2026-12-23' ? { t: 5 } : {}).cause, 'tauwetter');
+A.equal(an([.86, .86, .4]).cause, 'unklar');
+a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a, '2026-12-28', 20) < .45);
+a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
+A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
-console.log('Alle Prüfungen bestanden', { cold, pow, icy });
+console.log('Alle Prüfungen bestanden', Q);

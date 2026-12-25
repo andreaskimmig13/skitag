@@ -14,7 +14,7 @@ function mergeCfg(saved) {
   const c = clone(S.DEFAULTS);
   if (!saved) return c;
   Object.assign(c.weights, saved.weights);
-  for (const k of ['skiFrom', 'skiTo', 'fullKm']) if (saved[k] != null) c[k] = saved[k];
+  for (const k of ['skiFrom', 'skiTo']) if (saved[k] != null) c[k] = saved[k];
   for (const k in c.ko) Object.assign(c.ko[k], saved.ko && saved.ko[k]);
   return c;
 }
@@ -27,16 +27,17 @@ const EXTRA = [
 ];
 const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt', 'de/todtnauberg', 'fr/la-bresse-hohneck', 'at/ski-arlberg'];
 
-const st = { tab: 'rang', day: 0, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
-  reports: store.get('reports', {}), wx: store.get('wx', null), err: [], busy: false, q: '' };
+const st = { tab: 'rang', day: 1, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
+  reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '' };
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
 const ymd = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
 const hourNow = () => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
+// days[0] = heute, days[1] = morgen …
 function calcDays() {
   const [y, m, d] = ymd(new Date()).split('-').map(Number);
-  days = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(y, m - 1, d + 1 + i)).toISOString().slice(0, 10));
+  days = Array.from({ length: 8 }, (_, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10));
 }
 const wd = (d, o) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { timeZone: 'UTC', ...o });
 const when = t => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
@@ -59,28 +60,62 @@ function loadIndex() {
 }
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+const dayOf = t => ymd(new Date(t));
+// Pistenhöhen aus den echten Pisten: unteres, mittleres und oberes Fünftel nach Länge
+function slopeHeights(d) {
+  const e = (d?.slopes || []).filter(x => x.map_bottom_m != null && x.map_top_m != null)
+    .flatMap(x => { const l = (x.length_m || x.map_length_m || 500) / 2; return [[x.map_bottom_m, l], [x.map_top_m, l]]; }).sort((x, y) => x[0] - y[0]);
+  if (e.length < 10) return null;
+  const sum = e.reduce((n, x) => n + x[1], 0);
+  return [0.2, 0.5, 0.8].map(q => { let c = 0; for (const x of e) { c += x[1]; if (c >= sum * q) return Math.round(x[0]); } });
+}
+// Sind vor allem die tiefen Pisten zu?
+function lowClosed(d) {
+  const e = (d?.slopes || []).filter(x => x.map_bottom_m != null && ['open', 'closed'].includes(x.status));
+  const m = v => { const l = e.filter(x => x.status === v); return l.length >= 4 ? l.reduce((n, x) => n + x.map_bottom_m, 0) / l.length : null; };
+  const o = m('open'), c = m('closed'); return o != null && c != null && o - c >= 150;
+}
+const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (f.top - f.bottom) * q));
+
 async function loadReport(f) {
   const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && Date.now() - old.at < HOUR)) return;
-  const r = await getJson(LR + 'json/' + f.key + '.json');
-  st.reports[f.key] = { at: Date.now(), status: r.status, seen: r.lifts_updated_at || r.status_from || r.fetched_at, website: r.website,
-    openKm: r.slopes?.open_km, totalKm: r.slopes?.total_km, est: r.slopes?.open_km_estimated,
-    sOpen: r.slopes?.open, sTotal: r.slopes?.total, lOpen: r.lifts?.open, lTotal: r.lifts?.total,
-    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm, cond: r.snow?.condition_type, condText: r.snow?.condition, aval: r.avalanche?.danger_level,
+  if (f.key.startsWith('x/') || (old && old.v === 2 && Date.now() - old.at < HOUR)) return;
+  const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
+    getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
+  if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
+  const seen = r.lifts_updated_at || r.status_from || r.fetched_at, total = r.slopes?.total_km;
+  // je Tag der letzte Stand der vergangenen Woche
+  const share = (km, o, t, lo, lt) => km != null && total ? Math.min(1, km / total) : o != null && t ? o / t : lt ? lo / lt : null;
+  const H = hi?.runs, per = {}, now = share(r.slopes?.open_km, r.slopes?.open, r.slopes?.total, r.lifts?.open, r.lifts?.total);
+  const sameUnit = r.slopes?.open_km != null && total ? 'km' : r.slopes?.open != null ? 'n' : 'l';
+  if (H) H.time.forEach((t, i) => {
+    if (H.status[i] !== 'open' || Date.now() - new Date(t) > 9 * 24 * HOUR) return;
+    const v = sameUnit === 'km' ? (H.slopes_open_km[i] != null ? Math.min(1, H.slopes_open_km[i] / total) : null)
+      : sameUnit === 'n' ? (H.slopes_open[i] != null && H.slopes_total[i] ? H.slopes_open[i] / H.slopes_total[i] : null)
+      : H.lifts_total[i] ? H.lifts_open[i] / H.lifts_total[i] : null;
+    if (v != null) per[dayOf(t)] = v;
+  });
+  const cd = dayOf(r.status_from || r.fetched_at);
+  const hist = Object.keys(per).filter(x => x < cd).sort().map(day => ({ day, share: per[day] }));
+  if (now != null) hist.push({ day: cd, share: now });
+  st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, website: r.website, hist, low: lowClosed(d),
+    openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
+    depth: r.snow?.mountain_cm, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level,
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
+const ZONES = ['low', 'mid', 'high', 'top'];
 async function loadWeather(force) {
-  const sig = st.favs.map(f => [f.key, f.lat, f.lon, f.bottom, f.top].join()).join('|');
+  const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f), f.top].join()).join('|');
   if (!force && st.wx && st.wx.sig === sig && Date.now() - st.wx.at < HOUR) return;
-  const pts = st.favs.flatMap(f => [{ ...f, e: Math.round((f.bottom + f.top) / 2) }, { ...f, e: f.top }]);
+  const pts = st.favs.flatMap(f => [...heights(f), f.top].map((e, i) => ({ f, e, z: ZONES[i] })));
   const data = {};
   for (let i = 0; i < pts.length; i += 40) {
     const p = pts.slice(i, i + 40);
-    const j = await getJson('https://api.open-meteo.com/v1/forecast?latitude=' + p.map(x => x.lat) + '&longitude=' + p.map(x => x.lon) +
-      '&elevation=' + p.map(x => x.e) + '&hourly=temperature_2m,precipitation,wind_gusts_10m,visibility,sunshine_duration&past_days=3&forecast_days=8&timezone=Europe%2FBerlin');
-    p.forEach((x, n) => { (data[x.key] ||= []).push(j[n].hourly); });
+    const j = await getJson('https://api.open-meteo.com/v1/forecast?latitude=' + p.map(x => x.f.lat) + '&longitude=' + p.map(x => x.f.lon) +
+      '&elevation=' + p.map(x => x.e) + '&hourly=temperature_2m,wet_bulb_temperature_2m,precipitation,wind_gusts_10m,visibility,sunshine_duration,cloud_cover&past_days=6&forecast_days=8&timezone=Europe%2FBerlin');
+    p.forEach((x, n) => { (data[x.f.key] ||= {})[x.z] = j[n].hourly; });
   }
-  st.wx = { sig, at: Date.now(), data };
+  st.wx = { v: 2, sig, at: Date.now(), data };
   store.set('wx', st.wx);
 }
 let again = false;
@@ -90,9 +125,10 @@ async function refresh(force) {
   if (!st.favs.length) return render();
   st.busy = true; st.err = []; render();
   if (force) for (const k in st.reports) st.reports[k].at = 0;
-  const res = await Promise.allSettled([loadWeather(force), ...st.favs.map(loadReport)]);
+  const favs = [...st.favs], rep = await Promise.allSettled(favs.map(loadReport)); // liefert auch die Pistenhöhen fürs Wetter
+  const res = [...await Promise.allSettled([loadWeather(force)]), ...rep];
   if (res[0].status === 'rejected') st.err.push('Das Wetter konnte nicht geladen werden' + (st.wx ? `. Du siehst den Stand von ${when(st.wx.at)}.` : '. Prüfe die Verbindung und tippe auf „Aktualisieren“.'));
-  const bad = st.favs.filter((f, i) => res[i + 1]?.status === 'rejected').map(f => f.name);
+  const bad = favs.filter((f, i) => res[i + 1]?.status === 'rejected').map(f => f.name);
   if (bad.length) st.err.push('Pistenstand nicht aktualisiert: ' + bad.join(', '));
   store.set('reports', st.reports);
   st.busy = false; render();
@@ -100,29 +136,41 @@ async function refresh(force) {
 }
 
 /* ---------- Bewertung ---------- */
-function resortState(f) {
+function resortState(f, h) {
   const r = st.reports[f.key], m = f.manual;
-  if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, openKm: m.status === 'open' ? m.openKm : null, totalKm: f.totalKm,
-    openShare: null, depthCm: r?.depth, cond: r?.cond, from: `von dir eingetragen, ${when(m.at)}` };
+  if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm,
+    depthCm: r?.depth, from: `von dir eingetragen, ${when(m.at)}` };
   // Meldungen, die älter als 3 Tage sind, zählen nicht mehr
-  if (!r || r.status === 'no_report' || Date.now() - new Date(r.seen) > 72 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
-  const share = r.sTotal && r.sOpen != null ? r.sOpen / r.sTotal : r.lTotal ? r.lOpen / r.lTotal : null;
-  return { status: r.status, openKm: r.openKm, totalKm: r.totalKm ?? f.totalKm, openShare: share, depthCm: r.depth, cond: r.cond, est: r.est,
+  if (!r || r.v !== 2 || r.status === 'no_report' || Date.now() - new Date(r.seen) > 72 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
+  const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
+  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, depthCm: r.depth, cond: r.cond, est: r.est, seen: r.seen,
     from: `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
   const h = st.wx?.data[f.key];
   if (!h) return { f, days: days.map(() => null) };
-  const rs = resortState(f), nowKey = ymd(new Date()) + 'T' + String(hourNow()).padStart(2, '0') + ':00';
-  const series = S.snowSeries(h[0], { cond: rs.cond, condAt: h[0].time.indexOf(nowKey) });
-  return { f, rs, days: days.map(d => S.scoreDay(rs, h[0], h[1], d, st.cfg, series)) };
+  const rs = resortState(f, h), at = rs.seen ? h.mid.time.indexOf(new Date(rs.seen).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(' ', 'T').slice(0, 13) + ':00') : -1;
+  const series = {};
+  for (const z of ['low', 'mid', 'high']) series[z] = S.snowSeries(h[z], { cond: rs.cond, condAt: at });
+  return { f, rs, days: days.map(d => S.scoreDay(rs, h, d, st.cfg, series)) };
+}
+// Warum ist weniger als 75 % offen, und ist das vorübergehend?
+function whyClosed(rs) {
+  const o = rs.opening; if (!o || o.cur >= 0.75) return null;
+  const was = Math.round(o.best * 100), d = o.fallDay ? wd(o.fallDay, { day: 'numeric', month: 'numeric' }) : '';
+  if (o.cause === 'sturm') return { temp: true, short: 'Vorübergehend zu: Sturm', text: `Vor dem ${d} waren ${was} % offen. Am ${d} gab es starken Wind (Böen um ${Math.round(o.gust)} km/h). Die Sperrungen sind wahrscheinlich vorübergehend.` };
+  if (o.cause === 'schneefall') return { temp: true, short: 'Vorübergehend zu: Neuschnee', text: `Vor dem ${d} waren ${was} % offen. Dann fielen rund ${Math.round(o.snow)} cm Schnee. Die Sperrungen sind wahrscheinlich vorübergehend, bis Pisten gesichert und präpariert sind.` };
+  if (o.cause === 'tauwetter') return { temp: true, short: 'Vorübergehend zu: Tauwetter', text: `Vor dem ${d} waren ${was} % offen. Dann war es warm oder nass. Meist öffnet der Großteil nach etwa zwei Tagen wieder.` };
+  if (o.cause === 'unklar') return { temp: null, short: 'Zuletzt weniger offen, Grund unklar', text: `Vor dem ${d} waren ${was} % offen. Das Wetter erklärt den Rückgang nicht. Die App rechnet nur mit langsamer Öffnung.` };
+  if (o.cause === 'aufbau') return { temp: false, short: 'Öffnet nach und nach', text: `Das Gebiet hat in den letzten Tagen laufend Pisten geöffnet, zuletzt etwa ${S.fmt(o.rise * 100)} Prozentpunkte pro Tag.${rs.low ? ' Zu sind vor allem tiefere Pisten.' : ''}` };
+  return { temp: false, short: 'Eher dauerhaft zu', text: `Der Stand ist seit Tagen etwa gleich, also eher kein vorübergehendes Problem.${rs.low ? ' Zu sind vor allem tiefere Pisten, das spricht für Schneemangel.' : rs.depthCm != null && rs.depthCm < 50 ? ` Am Berg liegen nur ${rs.depthCm} cm Schnee.` : ''}` };
 }
 
 /* ---------- Bausteine ---------- */
 const starHtml = n => `<span class="stars" role="img" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
-const trust = i => i < 2 ? 'Verlässlichkeit hoch' : i < 4 ? 'Verlässlichkeit mittel' : 'Nur eine Tendenz';
+const trust = i => i < 3 ? 'Verlässlichkeit hoch' : i < 5 ? 'Verlässlichkeit mittel' : 'Nur eine Tendenz';
 function ridge(best) {
-  const y = p => 90 - (p == null ? 0 : p) * 0.8, X = i => 50 + i * 100;
+  const y = p => 90 - (p == null ? 0 : p) * 0.8, X = i => 50 + i * 100, W = best.length * 100;
   let d = `M0 ${y((best[0] ?? 0) * .45)}`, back = 'M0 80';
   best.forEach((p, i) => {
     d += `L${X(i)} ${y(p)}`;
@@ -130,7 +178,7 @@ function ridge(best) {
     d += `L${X(i) + 50} ${nx === undefined ? y((p ?? 0) * .45) : y(Math.min(p ?? 0, nx ?? 0) * .55)}`;
     back += `L${X(i) - 18} ${y((p ?? 0) * .7) - 6}L${X(i) + 34} ${y((p ?? 0) * .35) - 4}`;
   });
-  return `<svg viewBox="0 0 700 168" preserveAspectRatio="none" aria-hidden="true"><path d="${back}L700 98H0Z" fill="var(--ridge2)" opacity=".45"/><path d="${d}L700 98H0Z" fill="var(--ridge)"/></svg>`;
+  return `<svg viewBox="0 0 ${W} 168" preserveAspectRatio="none" aria-hidden="true"><path d="${back}L${W} 98H0Z" fill="var(--ridge2)" opacity=".45"/><path d="${d}L${W} 98H0Z" fill="var(--ridge)"/></svg>`;
 }
 
 /* ---------- Ansichten ---------- */
@@ -140,35 +188,39 @@ function render() {
   if (st.tab === 'fav') showHits();
 }
 function viewRank() {
-  if (!st.favs.length) return `<h1>Wohin zum Skifahren?</h1><p>Wähle deine Skigebiete. Danach siehst du hier für die nächsten 7 Tage, wo es sich lohnt.</p>${quick()}<button class="pri" data-go="fav">Skigebiet suchen</button>`;
+  if (!st.favs.length) return `<h1>Wohin zum Skifahren?</h1><p>Wähle deine Skigebiete. Danach siehst du hier für heute und die nächsten 7 Tage, wo es sich lohnt.</p>${quick()}<button class="pri" data-go="fav">Skigebiet suchen</button>`;
   const ev = st.favs.map(evaluate);
   const best = days.map((_, i) => { const v = ev.map(e => e.days[i]).filter(r => r && !r.closed).map(r => r.points); return v.length ? Math.max(...v) : null; });
   const list = S.rank(ev.map(e => ({ ...e, r: e.days[st.day] })));
   const top = list[0]?.r && !list[0].r.closed ? list[0] : null;
   const head = !st.wx ? (st.busy ? 'Daten werden geladen …' : 'Noch keine Daten') : !top ? 'Alle Favoriten geschlossen'
     : top.r.stars >= 4 ? `${esc(top.f.name)} lohnt sich` : top.r.stars === 3 ? `${esc(top.f.name)} ist in Ordnung` : 'Lohnt sich eher nicht';
-  const bi = best.reduce((b, v, i) => v != null && (b < 0 || Math.round(v) > Math.round(best[b])) ? i : b, -1);
+  const bi = best.reduce((b, v, i) => i > 0 && v != null && (b < 0 || Math.round(v) > Math.round(best[b])) ? i : b, -1);
   return `<div class="top"><div><h1>${head}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · ${trust(st.day)}</p></div>
     <button data-act="reload" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Lädt …' : 'Aktualisieren'}</button></div>
   ${st.err.map(e => `<p class="msg">${esc(e)}</p>`).join('')}
-  <div class="week">${ridge(best)}<div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + ' Sterne'}"><span class="st">${best[i] == null ? '–' : S.stars(best[i]) + '★'}</span><b>${wd(d, { weekday: 'short' })}</b>${wd(d, { day: 'numeric', month: 'numeric' })}</button>`).join('')}</div></div>
-  ${bi >= 0 ? `<p class="mute">Bester Tag der Woche: ${wd(days[bi], { weekday: 'long' })}</p>` : ''}
+  <div class="week">${ridge(best)}<div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + ' Sterne'}"><span class="st">${best[i] == null ? '–' : S.stars(best[i]) + '★'}</span><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b>${wd(d, { day: 'numeric', month: 'numeric' })}</button>`).join('')}</div></div>
+  ${bi >= 0 ? `<p class="mute">Bester Tag ab morgen: ${wd(days[bi], { weekday: 'long' })}</p>` : ''}
   ${list.map((e, i) => card(e, i)).join('')}
-  <p class="mute">Der zuletzt gemeldete Pistenstand wird für die Folgetage fortgeschrieben.${st.wx ? ` Wetter von ${when(st.wx.at)}.` : ''}</p>${credits()}`;
+  <p class="mute">Offene Pisten sind eine Prognose aus letzter Meldung, Verlauf und Wetter.${st.wx ? ` Wetter von ${when(st.wx.at)}.` : ''}</p>${credits()}`;
 }
-function card({ f, r, rs }, i) {
+function card({ f, r, rs, days: all }, i) {
   if (!r) return `<div class="card"><h3>${esc(f.name)}</h3><small>${st.busy ? 'Wird geladen …' : 'Keine Wetterdaten'}</small></div>`;
-  const km = r.raw.km != null && rs.status === 'open' ? `${rs.est ? 'ca. ' : ''}${S.fmt(r.raw.km)}${rs.totalKm ? ' von ' + S.fmt(rs.totalKm) : ''} km offen` : rs.status === 'closed' ? 'Geschlossen' : rs.status === 'open' ? 'Geöffnet, Kilometer unbekannt' : 'Keine Meldung';
-  return `<button class="card ${r.closed ? 'closed' : ''}" data-open="${esc(f.key)}"><span class="row"><span class="pole">${r.closed ? '–' : i + 1}</span><span class="grow"><h3>${esc(f.name)}</h3><small>${km}</small></span>
-    <span>${r.closed ? '' : `<div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}`}</span></span>
+  const pc = r.raw.share != null ? Math.round(r.raw.share * 100) : null, why = whyClosed(rs), t = all[0];
+  const km = rs.status === 'closed' ? 'Geschlossen' : rs.status !== 'open' ? 'Keine Meldung' : pc == null ? 'Geöffnet, Anteil unbekannt'
+    : `${r.raw.isForecast ? 'Erwartet ' : ''}${pc} %${rs.totalKm ? ` von ${S.fmt(rs.totalKm)} km offen` : ' offen'}`;
+  const gem = r.raw.isForecast ? `<br>Gemeldet ${Math.round(rs.opening.cur * 100)} % (${wd(rs.opening.day, { day: 'numeric', month: 'numeric' })})${why ? ' · ' + why.short : ''}` : '';
+  const cmp = st.day && t && !t.closed ? `<small>Heute ${Math.round(t.points)}</small>` : '';
+  return `<button class="card ${r.closed ? 'closed' : ''}" data-open="${esc(f.key)}"><span class="row"><span class="pole">${r.closed ? '–' : i + 1}</span><span class="grow"><h3>${esc(f.name)}</h3><small>${km}${gem}</small></span>
+    <span>${r.closed ? '' : `<div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${cmp}`}</span></span>
     ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}</button>`;
 }
 function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
-    piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : `${w.km != null ? km(w.km) + ' km offen, ' : ''}${Math.round(w.share * 100)} % des Gebiets. ${rs.from}.`,
-    schnee: [w.fresh24 >= .5 ? `${km(w.fresh24)} cm Neuschnee in 24 h` : 'Kein Neuschnee', w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, w.ice > 8 && 'nach Tauwetter gefroren, eisig', w.slush > 4 && 'tagsüber sulzig', rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + '.',
+    piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : `${w.isForecast ? 'Erwartet: ' : ''}${Math.round(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${Math.round(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}`,
+    schnee: `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
     wetter: `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
     wind: w.gust == null ? 'Keine Daten.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
   };
@@ -178,9 +230,9 @@ function openDetail(key) {
   const e = evaluate(f), r = e.days[st.day], rep = st.reports[key]; if (!r) return;
   const why = reasons(r, e.rs), sumW = Object.keys(CRIT).reduce((s, k) => s + (r.c[k] == null ? 0 : st.cfg.weights[k]), 0);
   const site = /^https?:\/\//.test(rep?.website || '') ? rep.website : null;
-  $('#dlg').innerHTML = `<div class="top"><div><h1>${esc(f.name)}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · ${f.bottom}–${f.top} m</p></div><button data-act="close">Schließen</button></div>
-  <div class="mini">${e.days.map((x, i) => `<div class="${i === st.day ? 'on' : ''}">${wd(days[i], { weekday: 'short' })}<b>${!x || x.closed ? '–' : x.stars + '★'}</b></div>`).join('')}</div>
-  ${r.closed ? `<p class="msg">Heute geschlossen (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>ohne Grenzwert ${Math.round(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
+  $('#dlg').innerHTML = `<div class="top"><div><h1>${esc(f.name)}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · Pisten meist ${heights(f)[0]}–${heights(f)[2]} m</p></div><button data-act="close">Schließen</button></div>
+  <div class="mini">${e.days.map((x, i) => `<div class="${i === st.day ? 'on' : ''}">${i ? wd(days[i], { weekday: 'short' }) : 'Heute'}<b>${!x || x.closed ? '–' : x.stars + '★'}</b></div>`).join('')}</div>
+  ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>ohne Grenzwert ${Math.round(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${Math.round(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
   ${rep?.aval ? `<p>Lawinenwarnstufe abseits der Piste: <b>${Number(rep.aval)}</b> von 5</p>` : ''}
   <h2>Pistenstand selbst eintragen</h2><p class="mute">Gilt 48 Stunden und ersetzt die Meldung.</p>
@@ -248,7 +300,7 @@ function saveEdit(key) {
   const v = id => { const s = $(id).value.trim(); return s === '' ? null : Number(s.replace(',', '.')); };
   const o = { name: $('#eN').value.trim().slice(0, 60), lat: v('#eLa'), lon: v('#eLo'), bottom: v('#eB'), top: v('#eT'), totalKm: v('#eK') };
   if (!o.name || o.lat == null || o.lon == null || o.bottom == null || !(o.top > o.bottom) || Math.abs(o.lat) > 90 || Math.abs(o.lon) > 180) { $('#eM').textContent = 'Bitte Name, Lage und Höhen ausfüllen. Der Berg muss höher liegen als das Tal.'; return; }
-  if (key) { const f = st.favs.find(x => x.key === key); Object.assign(f, o); delete f.guess; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
+  if (key) { const f = st.favs.find(x => x.key === key); if (f.bottom !== o.bottom || f.top !== o.top) { delete f.pist; f.own = true; } Object.assign(f, o); delete f.guess; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
   saveFavs(); $('#dlg').close(); refresh();
 }
 function viewSet() {
@@ -261,11 +313,11 @@ function viewSet() {
   <h2>Grenzwerte</h2><p class="mute">Trifft einer zu, wird die Gesamtwertung begrenzt.</p>
   ${box('regen', 'Regen bis Pistenmitte', num('ko.regen.mm', 'Ab mm pro Skitag', c.ko.regen.mm, 0.1, 50, 0.1))}
   ${box('wind', 'Sturm am Berg', num('ko.wind.kmh', 'Böen ab km/h', c.ko.wind.kmh, 20, 200) + num('ko.wind.hours', 'Mindestens Stunden', c.ko.wind.hours, 1, 12))}
-  ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100) + num('ko.betrieb.km', 'und unter km', c.ko.betrieb.km, 0, 300))}
+  ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100))}
   ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
   ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
   ${box('offen', 'Pistenstand unbekannt', '')}
-  <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}${num('fullKm', 'Volle Punkte ab km', c.fullKm, 1, 600)}</div>
+  <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}</div>
   <button data-act="reset">Standardwerte wiederherstellen</button>${credits()}`;
 }
 function setCfg(el) {
