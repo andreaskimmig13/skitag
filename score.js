@@ -68,7 +68,8 @@
   /* ---------- Prognose der offenen Pisten ----------
      Anteil der gesperrten Pisten, der nach 1/2/3/4 Tagen wieder offen ist.
      Gemessen an 116 Rückgangstagen in 119 Alpengebieten, 27.11.–24.12.2026. */
-  const RECOVER = { sturm: [0.7, 0.85, 0.95, 1], schneefall: [0.65, 0.9, 1, 1], tauwetter: [0.15, 0.8, 1, 1], unklar: [0.2, 0.3, 0.6, 0.8] };
+  const RECOVER = { sturm: [0.7, 0.85, 0.95, 1], schneefall: [0.65, 0.9, 1, 1], tauwetter: [0.15, 0.8, 1, 1], unklar: [0.2, 0.3, 0.6, 0.8],
+    erholung: [0.4, 0.6, 0.8, 0.9] }; // öffnet nach dem Rückgang schon wieder (Annahme, nicht gemessen)
 
   // hist: [{day, share}] aufsteigend, letzter Eintrag = aktuelle Meldung; h: {mid, top}
   function analyseOpening(hist, h) {
@@ -81,8 +82,10 @@
     // Tag mit dem stärksten Rückgang
     const list = [...prev, cur]; let fall = 0; a.fallDay = cur.day;
     for (let i = 1; i < list.length; i++) if (list[i - 1].share - list[i].share > fall) { fall = list[i - 1].share - list[i].share; a.fallDay = list[i].day; }
+    const low = Math.min(...list.filter(x => x.day >= a.fallDay).map(x => x.share));
+    a.back = cur.share - low >= 0.1; // öffnet bereits wieder
     const at = h ? h.mid.time.indexOf(a.fallDay + 'T08:00') : -1;
-    if (at < 24) { a.cause = 'unklar'; return a; }
+    if (at < 24) { a.cause = a.back ? 'erholung' : 'unklar'; return a; }
     const g = h.top.wind_gusts_10m.slice(at, at + 8).filter(v => v != null).sort((x, y) => y - x).slice(0, 3);
     let snow = 0, rain = 0, temp = 0;
     for (let i = at - 24; i < at + 8; i++) {
@@ -90,7 +93,7 @@
       rain += p * rainShare(wb); snow += p * (1 - rainShare(wb)) * 0.8; temp += h.mid.temperature_2m[i] / 32;
     }
     a.gust = avg(g); a.snow = snow; a.rain = rain;
-    a.cause = a.gust >= 55 ? 'sturm' : snow >= 12 ? 'schneefall' : rain > 3 || temp > 1 ? 'tauwetter' : 'unklar';
+    a.cause = a.gust >= 55 ? 'sturm' : snow >= 12 || (snow >= 8 && a.gust >= 48) ? 'schneefall' : rain > 3 || temp > 1 ? 'tauwetter' : a.back ? 'erholung' : 'unklar';
     return a;
   }
   function forecastShare(a, day, gust) {

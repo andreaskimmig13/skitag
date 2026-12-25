@@ -30,6 +30,8 @@ let f = [0, 1, 2, 3, 4].map(n => S.forecastShare(a, S.addDays('2026-12-24', n), 
 A.equal(an([.86, .86, .4], d => d.startsWith('2026-12-24') ? { g: 75 } : {}).cause, 'sturm');
 A.equal(an([.86, .86, .4], d => d >= '2026-12-23' ? { t: 5 } : {}).cause, 'tauwetter');
 A.equal(an([.86, .86, .4]).cause, 'unklar');
+A.equal(an([.86, .86, .42, .65]).cause, 'erholung');
+A.equal(an([.86, .86, .42], d => d.startsWith('2026-12-24') ? { p: .8, g: 50 } : {}).cause, 'schneefall');
 a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a, '2026-12-28', 20) < .45);
 a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
 A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
