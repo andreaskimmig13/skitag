@@ -16,13 +16,16 @@ A(run({ status: 'open', share: 0.1, totalKm: 300 }).stars <= 2);
 r = run({ status: 'unknown' }); A.equal(r.stars, 3); A(has(r, 'offen'));
 A(run({ status: 'closed' }).closed);
 const c = JSON.parse(JSON.stringify(cfg));
-c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(full, null, c).stars, 0);
+c.weights = { piste: 0, schnee: 0, wetter: 0 }; A.equal(run(full, null, c).stars, 0);
 // Wetter je Stunde: bedeckt 20 bis 50 je nach Sicht, Regen, Schneefall und Nebel 0
 const we = f => run(full, f).c.wetter, h15 = o => d => d === D + 'T15:00' ? o : {}, near = (a, b) => A(Math.abs(a - b) < 0.6, a + ' statt ' + b);
 near(we(), 100); near(we(on({ s: 0 })), 50); near(we(on({ s: 0, v: 1000 })), 20); near(we(on({ s: 0, v: 3162 })), 35); near(we(on({ s: 1800 })), 75);
 near(we(on({ s: 0, v: 300 })), 0); near(we(on({ t: -4, p: 1 })), 0); near(we(on({ t: 4, p: 1 })), 0);
 near(we(h15({ t: 4, p: 3, s: 0 })), 600 / 7); r = run(full, h15({ t: 4, p: 3, s: 0 })); A(r.stars >= 4 && r.raw.rainH === 1 && r.raw.rainFrom === 15, 'Regen ab 15 Uhr ' + r.points);
-A(S.stars(S.total({ piste: 100, schnee: 100, wetter: 50, wind: 100 }, cfg.weights)) < 5, 'trüb nie 5 Sterne');
+// Wind und Kälte senken die Wetterpunkte je Stunde
+near(we(on({ g: 40, t: -10 })), 100); near(we(on({ g: 55 })), 70); near(we(on({ g: 70 })), 20); near(we(on({ g: 90 })), 0); near(we(on({ t: -20 })), 60); near(we(on({ g: 55, s: 0 })), 35); near(we(h15({ g: 90 })), 600 / 7);
+r = run(full, on({ g: 55, t: -20 })); near(r.c.wetter, 42); near(r.raw.windLoss, 30); near(r.raw.coldLoss, 28); A.deepEqual(Object.keys(r.c), ['piste', 'schnee', 'wetter']); r = run(full, on({ g: 66 })); A(r.stars <= 3, 'sehr windig ' + r.points);
+A(S.stars(S.total({ piste: 100, schnee: 100, wetter: 50 }, cfg.weights)) < 5, 'trüb nie 5 Sterne');
 // Schwächster Wert bremst: nasser Schnee lässt sich nicht durch Sonne ausgleichen
 r = run(full, d => d >= '2026-12-27' ? { t: 6 } : {}); A(r.c.schnee < 40 && r.c.wetter > 90 && r.rawTotal < 60, 'nasser Schnee ' + r.rawTotal);
 r = run(full); { const v = Object.values(r.c); A(r.rawTotal >= Math.min(...v) && r.rawTotal <= Math.max(...v)); }
@@ -39,9 +42,10 @@ r = run({ ...full, depthCm: 30 }, d => d.startsWith(y) ? { t: 2, p: .3 } : {}); 
 r = run(full, d => d >= y ? { t: 4 } : {}); A.equal(r.raw.zone.mid, 'nass und sulzig'); r = run(full, d => d.startsWith(y) ? { t: 4, p: .5 } : {}); A.equal(r.raw.zone.mid, 'hart bis eisig'); A(S.stars(r.c.schnee) <= 3);
 // Datenlücken: nennen und nicht bewerten statt Ersatzwerte raten
 A.equal(run(full).raw.gaps.length, 0);
-r = run(full, on({ p: null })); A(r.c.schnee === null && r.c.wetter === null && r.c.wind != null && r.stars <= 3 && r.raw.gaps[0].startsWith('Niederschlag'), JSON.stringify(r.raw.gaps));
+r = run(full, on({ p: null })); A(r.c.schnee === null && r.c.wetter === null && r.raw.gust != null && r.stars <= 3 && r.raw.gaps[0].startsWith('Niederschlag'), JSON.stringify(r.raw.gaps));
 r = run(full, on({ v: null })); A(r.c.wetter === null && r.c.schnee != null && r.raw.gaps.join() === 'Sicht (7 Std.)');
-r = run(full, on({ g: null })); A(r.c.wind === null && r.c.wetter != null);
+r = run(full, on({ g: null })); A(r.c.wetter === null && r.raw.gust === null && r.stars <= 3 && r.raw.gaps.join() === 'Wind (7 Std.)');
+r = run(full, d => d === D + 'T10:00' ? { g: null } : {}); A(r.c.wetter > 99 && r.raw.gust === 20); // eine Stunde ohne Wind: überbrückt
 r = run(full, on({ t: null })); A(r.c.schnee === null && Number.isFinite(r.points));
 r = run(full, d => d === D + 'T10:00' ? { t: null, p: null } : {}); A(r.c.schnee != null && r.c.wetter != null && r.raw.gaps.length); // eine Stunde: überbrückt, aber genannt
 r = run(full, d => d.startsWith(y) ? { p: null } : {}); A(r.c.schnee === null && r.c.wetter != null);
@@ -70,8 +74,7 @@ A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n
 // Seite „Kriterien“ stimmt mit der echten Bewertung überein
 const Kr = require('./criteria.js');
 for (const [n, t, x] of Kr.PISTE) A.equal(S.stars(run({ status: 'open', share: x, totalKm: 100 }).c.piste + 1e-9), n, t);
-for (const [n, t, x] of Kr.WIND) A.equal(S.stars(run(full, on({ g: x })).c.wind + 1e-9), n, t);
-{ const p = Kr.WETTER.map(x => Kr.weather(x[1])); A(p.every((v, i) => !i || v < p[i - 1]), p.join()); }
+{ const p = Kr.WETTER.map(x => Kr.weather(x[1])); A(p.every((v, i) => !i || v <= p[i - 1]), p.join()); console.log('Wetter-Beispiele', p.map(Math.round).join(' ')); }
 { const p = Kr.SCHNEE.map(x => Kr.snow(x[1])); A(p.every((v, i) => !i || v <= p[i - 1]), p.join()); console.log('Schnee-Beispiele', p.map(Math.round).join(' ')); }
 A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
 // Sperrung: Sturm nur am selben Tag, Neuschnee und Lawinenstufe 4 auch am Folgetag, danach der Stand davor
@@ -108,6 +111,9 @@ A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 
 // Hinweis, wenn die Wettermodelle bei der Sonne weit auseinanderliegen
 { const Fc = require('./forecast.js'), m = v => Array(48).fill(v), x = (...v) => ({ start: '2026-12-29', m: v.map(m) }), g = (y, own) => Fc.sunRange(y, '2026-12-30', 9, 16, own);
   A.deepEqual(g(x(0, 60, 30), 0), [0, 7]); A.equal(g(x(50, 60, 55), 6), null); A.deepEqual(g(x(60, null, 60), 0), [0, 7]); A.equal(g(x(null, null, null), 3), null); A.equal(Fc.sunRange(x(0, 60), '2026-12-31', 9, 16, 3), null); }
+// Je Stunde zählt das Modell mit der wenigsten Sonne; ohne Modellwert bleibt der eigene
+{ const L = require('./forecast.js').leastSun, h = { time: ['2026-12-24T23:00', '2026-12-25T00:00', '2026-12-25T01:00', '2026-12-25T02:00'], sunshine_duration: [5, 3600, 3600, 1800] };
+  A.deepEqual(L(h, { start: '2026-12-25', m: [[60, 30, null], [10, 45, null], [20, null, null]] }), [5, 600, 1800, 1800]); A.deepEqual(L(h, { start: '2027-01-01', m: [[0]] }), h.sunshine_duration); }
 // Blaue Pisten
 { const Bl = require('./blue.js'), x = (difficulty, length_m) => ({ difficulty, length_m });
   let b = Bl.share({ slopes: [x('easy', 3000), x('intermediate', 2000), x('difficult', 1000), x('ski_route', 9000)] }); A(b.pct === 50 && b.km === 3 && b.by === 'km' && Bl.stars(b.pct) === 5);

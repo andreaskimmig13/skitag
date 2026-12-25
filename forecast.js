@@ -1,5 +1,5 @@
-/* Zusatzwerte für die Detailseite: Temperatur auf 2.000 m, Nullgradgrenze, letzter Schneefall.
-   Reine Anzeige, fließt nicht in die Bewertung ein. */
+/* Zusatzwerte für die Detailseite: Temperatur auf 2.000 m, Nullgradgrenze, letzter Schneefall (reine Anzeige).
+   leastSun geht in die Bewertung ein. */
 (function (root) {
   'use strict';
   const MIN = 1; // cm pro Tag, ab denen es als Schneefall zählt
@@ -38,6 +38,14 @@
     const lo = Math.min(...v), hi = Math.max(...v);
     return v.length > 1 && hi - lo >= 0.35 * (to - from) ? [lo, hi] : null;
   }
-  const api = { span, mean, lastSnow, sunRange };
+  // Sonne je Stunde (Sekunden) nach dem Modell mit der wenigsten Sonne; h: Wetter des Standardmodells, x wie bei sunRange
+  function leastSun(h, x) {
+    const o = h.time.indexOf(x.start + 'T00:00');
+    return h.sunshine_duration.map((own, i) => {
+      const v = o < 0 || i < o ? [] : x.m.map(m => m[i - o]).filter(y => y != null);
+      return v.length ? Math.min(...v) * 60 : own;
+    });
+  }
+  const api = { span, mean, lastSnow, sunRange, leastSun };
   if (typeof module !== 'undefined') module.exports = api; else root.Forecast = api;
 })(typeof window !== 'undefined' ? window : globalThis);

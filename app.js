@@ -2,7 +2,7 @@
 const S = window.Score, P = window.Prices, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LR = 'https://liftradar.eu/', HOUR = 3600e3;
-const CRIT = { piste: 'Pisten', schnee: 'Schnee', wetter: 'Sicht & Wetter', wind: 'Wind' };
+const CRIT = { piste: 'Pisten', schnee: 'Schnee', wetter: 'Sicht & Wetter' };
 
 /* ---------- Speicher (nur auf diesem Gerät) ---------- */
 const store = {
@@ -14,12 +14,13 @@ const CRIT_OLD = { piste: 3, schnee: 3, wetter: 2, wind: 1 };
 function mergeCfg(saved) {
   const c = clone(S.DEFAULTS);
   if (!saved) return c;
-  Object.assign(c.weights, saved.weights);
+  Object.assign(c.weights, saved.weights); // kann noch die frühere Kategorie „Wind“ enthalten
   // frühere Regler (0 bis 100) auf Stufen 0 bis 3 umrechnen
   const top = Math.max(...Object.values(c.weights));
   if (top > 3) for (const k in c.weights) c.weights[k] = c.weights[k] > 0 ? Math.max(1, Math.round(c.weights[k] / top * 3)) : 0;
   // unveränderte alte Standardgewichte durch die neuen ersetzen (Wetter als Einziges sehr wichtig)
   if (saved.v !== 2 && String(Object.keys(CRIT_OLD).map(k => c.weights[k])) === String(Object.values(CRIT_OLD))) c.weights = { ...S.DEFAULTS.weights };
+  for (const k in c.weights) if (!(k in S.DEFAULTS.weights)) delete c.weights[k];
   for (const k of ['skiFrom', 'skiTo']) if (saved[k] != null) c[k] = saved[k];
   return c;
 }
@@ -33,7 +34,7 @@ const EXTRA = [
 const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt', 'de/todtnauberg', 'fr/la-bresse-hohneck', 'at/ski-arlberg'];
 
 const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
-  reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
+  reports: store.get('reports', {}), wx: (w => w && w.v === 3 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
   maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null, fx: store.get('fx', null), depths: store.get('depths', null) };
 let days = [];
 
@@ -129,19 +130,24 @@ async function loadWeather(force) {
   const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f), f.top].join()).join('|');
   if (!force && st.wx && st.wx.sig === sig && Date.now() - st.wx.at < HOUR) return;
   const pts = st.favs.flatMap(f => [...heights(f), f.top].map((e, i) => ({ f, e, z: ZONES[i] })));
-  const data = {};
+  const data = {}, sunJob = loadSun().catch(() => null);
   for (let i = 0; i < pts.length; i += 40) {
     const p = pts.slice(i, i + 40);
     const j = await getJson('https://api.open-meteo.com/v1/forecast?latitude=' + p.map(x => x.f.lat) + '&longitude=' + p.map(x => x.f.lon) +
       '&elevation=' + p.map(x => x.e) + '&hourly=temperature_2m,wet_bulb_temperature_2m,precipitation,wind_gusts_10m,visibility,sunshine_duration,cloud_cover&past_days=6&forecast_days=8&timezone=Europe%2FBerlin');
     p.forEach((x, n) => { (data[x.f.key] ||= {})[x.z] = j[n].hourly; });
   }
-  st.wx = { v: 2, sig, at: Date.now(), data };
+  // Bewertet wird je Stunde das Modell mit der wenigsten Sonne. Fällt der Abruf aus, bleibt die Sonne des Standardmodells
+  const sun = await sunJob;
+  if (sun) for (const k in data) if (sun[k]) data[k].mid.sunshine_duration = Forecast.leastSun(data[k].mid, sun[k]);
+  st.wx = { v: 3, sig, at: Date.now(), data, sun };
   store.set('wx', st.wx);
 }
 // Zusatzwerte für die Detailseite, getrennt geladen: fallen sie aus, läuft die Bewertung weiter
-// Sonne nach drei Wettermodellen, nur für den Hinweis bei Uneinigkeit; die Bewertung nutzt weiter ein Modell
-const MODELS = ['icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+/* Sonne nach drei Wettermodellen: ICON (DWD), ECMWF mit 9 km und ICON-CH2 (MeteoSchweiz, 2 km, 5 Tage, nur Alpenraum).
+   Verglichen mit der gemessenen Sonne an 14 Bergstationen in Österreich (Jan. bis März und Dez. 2026): Alle Modelle sagen zu viel Sonne voraus,
+   der niedrigste Wert lag am nächsten. GFS und ECMWF mit 25 km waren deutlich schlechter und sind deshalb nicht dabei. */
+const MODELS = ['icon_seamless', 'ecmwf_ifs', 'meteoswiss_icon_ch2'];
 async function loadSun() {
   const out = {};
   for (let i = 0; i < st.favs.length; i += 40) {
@@ -151,11 +157,11 @@ async function loadSun() {
   }
   return out;
 }
-const sunRange = (f, r, day) => { const x = st.fx?.sun?.[f.key]; return x && r.c.wetter != null ? Forecast.sunRange(x, day, st.cfg.skiFrom, st.cfg.skiTo, r.raw.sunH) : null; };
-const sunHint = (f, r, day) => { const x = sunRange(f, r, day); return x ? `Sonne unsicher: je nach Wettermodell ${S.fmt(x[0])} bis ${S.fmt(x[1])} h.` : ''; };
+const sunRange = (f, r, day) => { const x = st.wx?.sun?.[f.key]; return x && r.c.wetter != null ? Forecast.sunRange(x, day, st.cfg.skiFrom, st.cfg.skiTo, r.raw.sunH) : null; };
+const sunHint = (f, r, day) => { const x = sunRange(f, r, day); return x ? `Sonne unsicher: je nach Wettermodell ${S.fmt(x[0])} bis ${S.fmt(x[1])} h. Beim Vergleich mit Bergstationen stimmte meist der niedrigere Wert.` : ''; };
 async function loadExtra(force) {
   const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f)[1]].join()).join('|');
-  if (!force && st.fx && st.fx.sun !== undefined && st.fx.sig === sig && Date.now() - st.fx.at < HOUR) return;
+  if (!force && st.fx && st.fx.sig === sig && Date.now() - st.fx.at < HOUR) return;
   const pts = st.favs.flatMap(f => [{ f, e: heights(f)[1] }, { f, e: 2000 }]), data = {};
   for (let i = 0; i < pts.length; i += 40) {
     const p = pts.slice(i, i + 40);
@@ -167,7 +173,7 @@ async function loadExtra(force) {
         snow: { start, v: S.split(a).map(x => Math.round(x.snow * 100) / 100) } };
     }
   }
-  st.fx = { sig, at: Date.now(), data, sun: await loadSun().catch(() => null) }; store.set('fx', st.fx);
+  st.fx = { sig, at: Date.now(), data }; store.set('fx', st.fx);
 }
 // Fahrzeit vom Startort zur Talstation, ohne Verkehr
 const goal = f => { const x = P.find(f) || f.road; return x ? { lat: x.lat, lon: x.lon, place: x.place } : { lat: f.lat, lon: f.lon, place: null }; };
@@ -350,14 +356,14 @@ function snowSum(r) {
   const l = Object.keys(N).filter(k => p[k]).map(k => `${p[k] < 0 ? '−' : '+'} ${Math.abs(p[k])} ${N[k]}`), sum = 80 + Object.values(p).reduce((a, b) => a + b, 0);
   return l.length ? `Rechnung: 80 ${l.join(' ')} = ${sum < 10 ? 'unter 10, gewertet als 10' : Math.min(100, sum)} Punkte.` : 'Rechnung: 80 Punkte, nichts abzuziehen.';
 }
-function reasons(r, rs) {
+const cut = w => { const l = [[w.windLoss, 'starker Wind'], [w.coldLoss, 'große Kälte']].filter(x => Math.round(x[0]) >= 1).map(x => `${x[1]} ${Math.round(x[0])}`); return l.length ? ` Abzug in Punkten: ${l.join(', ')}.` : ''; };
+function reasons(f, r, rs) {
   const w = r.raw, km = x => S.fmt(x);
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
     piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : st.day === 0 ? `${Notes.reported(rs)} ${w.isForecast ? `Die Meldung ist nicht von heute. Für die Punkte rechnet die App mit ${S.pts(w.share * 100)} % offenen Pisten.` : `Für die Punkte zählt der offene Anteil: ${S.pts(w.share * 100)} %.`} ${whyClosed(rs)?.text || ''}` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
     schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ${snowSum(r)}${rs.depthCm != null ? ` Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}.` : ''}`,
-    wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} von ${w.hours} h Sonne${w.rainH ? `, ${w.rainH} h Regen${w.rainFrom > st.cfg.skiFrom ? ` (ab ${w.rainFrom} Uhr)` : ''}` : ''}${w.snowH ? `, ${w.snowH} h Schneefall` : ''}${w.fogH ? `, ${w.fogH} h Nebel` : ''}. Sicht meist ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte.`,
-    wind: r.c.wind == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
+    wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} von ${w.hours} h Sonne${w.rainH ? `, ${w.rainH} h Regen${w.rainFrom > st.cfg.skiFrom ? ` (ab ${w.rainFrom} Uhr)` : ''}` : ''}${w.snowH ? `, ${w.snowH} h Schneefall` : ''}${w.fogH ? `, ${w.fogH} h Nebel` : ''}. Sicht meist ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte, Böen bis ${Math.round(w.gust)} km/h am Berg.${cut(w)}${st.wx.sun?.[f.key] ? '' : ' Die Sonne stammt nur aus einem Wettermodell und ist deshalb unsicherer.'}`
   };
 }
 function weatherDetail(f, r, rs) {
@@ -369,7 +375,7 @@ function weatherDetail(f, r, rs) {
   const part = s && s.end >= days[0] ? (s.start > days[0] ? ' Der Schneefall ist vorhergesagt.' : ' Der Schneefall ist teilweise vorhergesagt.') : '';
   const rep = st.reports[f.key]?.snowed;
   const row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
-  return `<h2>Wettervorhersage</h2><div class="wxd">${row('Temperatur auf 2.000 m', two(t, '°C', deg))}${row('Sonne', r.c.wetter == null ? 'unbekannt' : `${S.fmt(w.sunH)} von ${c.skiTo - c.skiFrom} h`)}${row('Böen am Berg', r.c.wind == null ? 'unbekannt' : `bis ${Math.round(w.gust)} km/h`)}${row('Nullgradgrenze', two(z, 'm', m))}${row('Letzter Schneefall', snow)}</div>
+  return `<h2>Wettervorhersage</h2><div class="wxd">${row('Temperatur auf 2.000 m', two(t, '°C', deg))}${row('Sonne', r.c.wetter == null ? 'unbekannt' : `${S.fmt(w.sunH)} von ${c.skiTo - c.skiFrom} h`)}${row('Böen am Berg', w.gust == null ? 'unbekannt' : `bis ${Math.round(w.gust)} km/h`)}${row('Nullgradgrenze', two(z, 'm', m))}${row('Letzter Schneefall', snow)}</div>
   ${sunHint(f, r, day) ? `<p class="msg">${sunHint(f, r, day)} Bewertet wird mit ${S.fmt(w.sunH)} h.</p>` : ''}
   <p class="mute">Zur Skizeit von ${c.skiFrom} bis ${c.skiTo} Uhr. Schneemenge berechnet für ${heights(f)[1].toLocaleString('de-DE')} m, nicht gemessen.${part}${/^\d{4}-\d\d-\d\d$/.test(rep || '') ? ` Das Gebiet meldet den letzten Schneefall am ${dm(rep)}` : ''}</p>`;
 }
@@ -388,7 +394,7 @@ function blueDetail(f) {
 function openDetail(key, keep) {
   const f = st.favs.find(x => x.key === key); if (!f) return;
   const e = evaluate(f), r = e.days[st.day], rep = st.reports[key]; if (!r) return;
-  const why = reasons(r, e.rs), sumW = Object.keys(CRIT).reduce((s, k) => s + (r.c[k] == null ? 0 : st.cfg.weights[k]), 0);
+  const why = reasons(f, r, e.rs), sumW = Object.keys(CRIT).reduce((s, k) => s + (r.c[k] == null ? 0 : st.cfg.weights[k]), 0);
   const site = /^https?:\/\//.test(rep?.website || '') ? rep.website : null;
   $('#dlg').innerHTML = `<div class="top"><div><h1>${esc(f.name)}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · Pisten meist ${heights(f)[0]}–${heights(f)[2]} m</p></div><button data-act="close">Schließen</button></div>
   <div class="mini">${e.days.map((x, i) => `<button data-dday="${i}" data-key="${esc(key)}" class="${i === st.day ? 'on' : ''}" aria-pressed="${i === st.day}">${i ? wd(days[i], { weekday: 'short' }) : 'Heute'}<b>${!x || x.closed ? '–' : x.stars + '★'}</b></button>`).join('')}</div>

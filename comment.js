@@ -8,7 +8,7 @@
   function short(r, rs) {
     if (r.closed) return 'Zurzeit geschlossen';
     const w = r.raw, c = r.c, z = w.zone.mid, good = [], bad = [], sun = w.sunH / Math.max(1, w.hours);
-    if (c.wind != null && w.gust3 >= 70) bad.push('Sturm am Berg'); else if (c.wind != null && c.wind < 40) bad.push('viel Wind');
+    if (w.gust3 >= 70) bad.push('Sturm am Berg'); else if (w.gust3 > 60) bad.push('viel Wind');
     if (c.wetter != null && w.rainH) bad.push(w.rainFrom >= 13 ? 'nachmittags Regen' : 'Regen');
     if (c.piste == null) bad.push('Pistenstand unbekannt');
     else if (w.unsure && w.share < 0.75) bad.push('Öffnung nach Sperrung unsicher');
@@ -58,7 +58,7 @@
       last.push((sun >= 0.7 ? 'Die Sonne scheint fast den ganzen Tag' : sun >= 0.3 ? 'Sonne und Wolken wechseln sich ab' : 'Es bleibt meist trüb')
         + (w.rainDay >= 0.5 ? `, dazu ${S.fmt(w.rainDay)} mm Regen` : w.snowDay >= 1 ? `, dazu ${S.fmt(w.snowDay)} cm Schneefall` : w.vis != null && w.vis < 1000 ? ' bei schlechter Sicht' : ''));
     }
-    if (c.wind != null) {
+    if (w.gust != null) {
       const g = Math.round(w.gust);
       last.push(w.gust >= 70 ? `Sturmböen bis ${g} km/h können Lifte stoppen` : w.gust >= 45 ? `am Berg ist es windig, mit Böen bis ${g} km/h` : 'es weht wenig Wind');
     }

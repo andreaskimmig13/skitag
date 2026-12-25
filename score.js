@@ -3,10 +3,10 @@
   'use strict';
 
   const DEFAULTS = {
-    weights: { piste: 2, schnee: 2, wetter: 3, wind: 1 }, // Stufen: 0 egal, 1 etwas, 2 wichtig, 3 sehr wichtig
+    weights: { piste: 2, schnee: 2, wetter: 3 }, // Stufen: 0 egal, 1 etwas, 2 wichtig, 3 sehr wichtig
     skiFrom: 9, skiTo: 16, v: 2
   };
-  const MAX_UNKNOWN = 3; // höchstens so viele Sterne, wenn Pistenstand oder Schnee unbekannt ist
+  const MAX_UNKNOWN = 3; // höchstens so viele Sterne, wenn Pistenstand, Schnee oder Wetter unbekannt ist
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -69,6 +69,10 @@
     if (rain >= 0.2 || snow >= 0.5 || (vis < 500 && sun < 0.5)) return 0;
     return 100 * sun + (1 - sun) * (20 + 30 * clamp(Math.log10(Math.max(vis, 1) / 1000), 0, 1));
   }
+
+  // Abzug auf die Wetterpunkte einer Skistunde: Böen am Berg (km/h) und Kälte auf Pistenmitte (°C)
+  const windCut = g => lerp(g, [[40, 1], [55, 0.7], [70, 0.2], [80, 0]]);
+  const coldCut = t => lerp(-t, [[10, 1], [20, 0.6]]);
 
   /* Datenlücken: Anzahl Stunden von a bis b, in denen in einer Höhenlage einer der Werte fehlt */
   function lost(hs, keys, a, b) {
@@ -158,8 +162,8 @@
     raw.gaps = Object.keys(gaps).map(k => `${NAMES[k]} (${gaps[k]} Std.)`);
     const snowKeys = ['temperature_2m', 'precipitation'];
     const noSnow = lost(zones, snowKeys, start - 72, end) > 3 || lost(zones, snowKeys, start, end) > 1;
-    const noWeather = lost([mid], [...snowKeys, 'sunshine_duration', 'visibility'], start, end) > 1;
     const noWind = lost([top], ['wind_gusts_10m'], start, end) > 1;
+    const noWeather = noWind || lost([mid], [...snowKeys, 'sunshine_duration', 'visibility'], start, end) > 1;
 
     // 1) Pisten: immer relativ zum ganzen Gebiet
     raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
@@ -182,7 +186,7 @@
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
     c.schnee = noSnow ? null : clamp(80 + Object.values(part).reduce((a, b) => a + b, 0), 10, 100);
 
-    // 3) Sicht & Wetter
+    // 3) Sicht & Wetter, einschließlich Wind und Kälte
     raw.hours = idx.length;
     raw.sunH = sum(idx, i => (mid.sunshine_duration[i] || 0) / 3600);
     raw.temp = avg(idx.map(i => mid.temperature_2m[i]).filter(v => v != null));
@@ -191,23 +195,23 @@
     const vis = idx.map(i => mid.visibility[i]).filter(v => v != null);
     raw.vis = vis.length ? [...vis].sort((a, b) => a - b)[Math.floor(vis.length / 2)] : null;
     // jede Skistunde einzeln, der Tag ist der Durchschnitt
-    const hours = idx.map(i => ({ hr: +mid.time[i].slice(11, 13), rain: series.mid[i].rain, snow: series.mid[i].snow, vis: mid.visibility[i] ?? raw.vis ?? 10000, sun: Math.min(1, (mid.sunshine_duration[i] || 0) / 3600) }));
+    const hours = idx.map(i => ({ hr: +mid.time[i].slice(11, 13), rain: series.mid[i].rain, snow: series.mid[i].snow, gust: top.wind_gusts_10m[i] ?? g3 ?? 0, t: series.mid[i].t, vis: mid.visibility[i] ?? raw.vis ?? 10000, sun: Math.min(1, (mid.sunshine_duration[i] || 0) / 3600) }));
     const wet = hours.filter(x => x.rain >= 0.2);
     raw.rainH = wet.length; raw.rainFrom = wet[0]?.hr ?? null;
     raw.snowH = hours.filter(x => x.rain < 0.2 && x.snow >= 0.5).length;
     raw.fogH = hours.filter(x => x.rain < 0.2 && x.snow < 0.5 && x.vis < 500 && x.sun < 0.5).length;
-    c.wetter = noWeather ? null : avg(hours.map(x => hourPoints(x.sun, x.vis, x.rain, x.snow)));
-
-    // 4) Wind (Mittel der drei stärksten Stunden am Berg)
-    raw.gust = g[0]; raw.gust3 = g3;
-    c.wind = g3 != null && !noWind ? lerp(g3, [[30, 100], [50, 60], [60, 40], [70, 5], [85, 0]]) : null;
+    raw.gust = noWind ? null : g[0]; raw.gust3 = noWind ? null : g3;
+    const base = hours.map(x => hourPoints(x.sun, x.vis, x.rain, x.snow)), windy = hours.map((x, i) => base[i] * windCut(x.gust));
+    c.wetter = noWeather ? null : avg(hours.map((x, i) => windy[i] * coldCut(x.t)));
+    raw.windLoss = avg(base) - avg(windy); raw.coldLoss = noWeather ? 0 : avg(windy) - c.wetter; // abgezogene Punkte, für die Erklärung
 
     const rawTotal = total(c, cfg.weights);
 
-    // Einzige Obergrenze: ohne Pistenstand oder Schneewert ist die Wertung zu unsicher für mehr
+    // Einzige Obergrenze: ohne Pistenstand, Schnee- oder Wetterwert ist die Wertung zu unsicher für mehr
     const ko = [], hit = text => ko.push({ k: 'offen', stars: MAX_UNKNOWN, text });
     if (rs.status !== 'closed' && c.piste == null) hit('Pistenstand unbekannt');
     if (c.schnee == null) hit('Schnee nicht bewertbar');
+    if (c.wetter == null) hit('Wetter nicht bewertbar');
 
     let points = rawTotal;
     if (points != null) ko.forEach(x => { points = Math.min(points, capPoints(x.stars)); });
@@ -221,6 +225,6 @@
       ? (a.r.closed - b.r.closed) || (pts(b.r.points) - pts(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, MAX_UNKNOWN, total, split, snowDay, hourPoints, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

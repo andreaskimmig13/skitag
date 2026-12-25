@@ -7,7 +7,7 @@ Zeigt für die nächsten 7 Tage, ob und wo sich Skifahren lohnt.
 - `criteria.js` – Seite „Kriterien“ (erklärt die Bewertung)
 - `abgleich/` – täglicher Vergleich der Schneerechnung mit gemeldeten Zuständen (läuft über GitHub Actions, Ergebnis in `daten.csv`)
 - `schneehoehen/` – offizielle Schneehöhen für Gebiete ohne passende Werte bei LiftRadar (GitHub Actions, zweimal täglich, Ergebnis in `werte.json`)
-- `forecast.js` – Zusatzwerte im Block „Wettervorhersage“ (nur Anzeige)
+- `forecast.js` – Zusatzwerte im Block „Wettervorhersage“ und Auswahl der Sonnenvorhersage aus drei Modellen
 - `blue.js` – Zusatzinfo „Blaue Pisten“ (nur Anzeige)
 - `comment.js` – Kommentare zu den Gebieten nach festen Regeln
 - `sora.woff2` – Schrift Sora (Lizenz: `sora-LICENSE.txt`)
