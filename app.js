@@ -120,9 +120,21 @@ async function loadWeather(force) {
   store.set('wx', st.wx);
 }
 // Fahrzeit vom Startort zur Talstation, ohne Verkehr
-const goal = f => { const x = P.find(f); return x ? { lat: x.lat, lon: x.lon, place: x.place } : { lat: f.lat, lon: f.lon, place: null }; };
+const goal = f => { const x = P.find(f) || f.road; return x ? { lat: x.lat, lon: x.lon, place: x.place } : { lat: f.lat, lon: f.lon, place: null }; };
+// Die Lage eines Gebiets ist oft mitten am Berg. Dann führt die Route auf die falsche Bergseite, deshalb den Talort suchen.
+async function findRoad(f) {
+  if (f.road !== undefined || f.key.startsWith('x/') || P.find(f)) return;
+  for (const n of f.name.split(/\s*[-–/,(]\s*/).filter(w => w.length > 2).slice(0, 3)) {
+    const l = (await getJson('https://geocoding-api.open-meteo.com/v1/search?count=5&language=de&name=' + encodeURIComponent(n))).results || [];
+    const km = x => Math.hypot((x.latitude - f.lat) * 111, (x.longitude - f.lon) * 111 * Math.cos(f.lat * Math.PI / 180));
+    const hit = l.filter(x => /^PPL/.test(x.feature_code || '') && km(x) < 12).sort((a, b) => km(a) - km(b))[0];
+    if (hit) { f.road = { lat: hit.latitude, lon: hit.longitude, place: hit.name }; return; }
+  }
+  f.road = null;
+}
 async function loadDrive() {
   if (!st.start || !st.favs.length) return;
+  await Promise.allSettled(st.favs.map(findRoad)); saveFavs();
   const g = st.favs.map(goal), sig = [st.start, ...g].map(x => x.lon + ',' + x.lat).join(';');
   if (st.drive && st.drive.sig === sig && Date.now() - st.drive.at < 30 * 24 * HOUR) return;
   const keys = st.favs.map(f => f.key), j = await getJson(`https://router.project-osrm.org/table/v1/driving/${sig}?sources=0&annotations=duration,distance`);
@@ -137,7 +149,7 @@ function driveText(f) {
 }
 function money(p, k) {
   const v = p[k]; if (v == null) return 'unbekannt'; if (v === 0) return 'frei';
-  return (p.ab ? 'ab ' : p.ca.includes(k) ? 'ca. ' : '') + (v % 1 ? v.toFixed(2).replace('.', ',') : v) + ' ' + p.cur;
+  return (p.ab ? 'ab ' : p.live || p.ca.includes(k) ? 'ca. ' : '') + (v % 1 ? v.toFixed(2).replace('.', ',') : v) + ' ' + p.cur;
 }
 let again = false;
 async function refresh(force) {
@@ -255,7 +267,7 @@ function tripDetail(f) {
   const p = P.price(f, days[st.day]), dt = driveText(f), g = goal(f);
   return `<h2>Anfahrt und Skipass</h2><div class="trip big"><div><span>Fahrzeit${st.start ? ' ab ' + esc(st.start.name) : ''}</span><span>${dt || (st.start ? 'unbekannt' : 'Startort fehlt')}</span></div>
     <div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div></div>
-  <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut. ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${P.CHECKED}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
+  <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut.${g.place || f.key.startsWith('x/') ? '' : ' Der Talort ist nicht bekannt, die Zeit kann deshalb falsch sein.'} ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${P.CHECKED}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
   ${p.url ? `<div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Aktuelle Skipasspreise</a></div>` : ''}`;
 }
 function openDetail(key) {
@@ -335,7 +347,7 @@ function saveEdit(key) {
   const v = id => { const s = $(id).value.trim(); return s === '' ? null : Number(s.replace(',', '.')); };
   const o = { name: $('#eN').value.trim().slice(0, 60), lat: v('#eLa'), lon: v('#eLo'), bottom: v('#eB'), top: v('#eT'), totalKm: v('#eK') };
   if (!o.name || o.lat == null || o.lon == null || o.bottom == null || !(o.top > o.bottom) || Math.abs(o.lat) > 90 || Math.abs(o.lon) > 180) { $('#eM').textContent = 'Bitte Name, Lage und Höhen ausfüllen. Der Berg muss höher liegen als das Tal.'; return; }
-  if (key) { const f = st.favs.find(x => x.key === key); if (f.bottom !== o.bottom || f.top !== o.top) { delete f.pist; f.own = true; } Object.assign(f, o); delete f.guess;
+  if (key) { const f = st.favs.find(x => x.key === key); if (f.bottom !== o.bottom || f.top !== o.top) { delete f.pist; f.own = true; } if (f.lat !== o.lat || f.lon !== o.lon) f.road = null; Object.assign(f, o); delete f.guess;
     const pr = { a: v('#pA'), k9: v('#p9'), k6: v('#p6') }; for (const k in pr) if (pr[k] == null || !(pr[k] >= 0)) delete pr[k];
     if (Object.keys(pr).length) f.price = pr; else delete f.price; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
   saveFavs(); $('#dlg').close(); refresh();

@@ -47,6 +47,9 @@ const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.pr
 A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);
 A.deepEqual(pr('ch/x', 'Grindelwald - Wengen', '2026-12-26'), [83, 0, 0]); A.deepEqual(pr('ch/x', 'Grindelwald - Wengen', '2027-01-04'), [79, 38, 38]);
 A.deepEqual(pr('ch/x', 'Flumserberg', '2026-12-28'), [72, 36, 36]); A.deepEqual(pr('ch/x', 'Flumserberg', '2027-01-01'), [76, 38, 38]);
-A.deepEqual(pr('it/x', 'Kronplatz', '2027-01-10'), [75, 53, 0]); A.deepEqual(pr('it/x', 'Seiser Alm', '2027-01-15'), [null, null, null]);
+A.deepEqual(pr('it/x', 'Kronplatz', '2027-01-10'), [75, 53, 0]); A.deepEqual(pr('it/x', 'Seiser Alm', '2027-01-15'), [75, 53, 0]);
+A.deepEqual(pr('at/x', 'Ischgl - Silvretta Arena', '2026-12-28'), [83, 51, 0]); A.deepEqual(pr('at/x', 'Silvretta Montafon', '2026-12-28'), [84.5, 48.5, 48.5]);
+A.deepEqual(pr('ch/x', 'Laax', '2026-12-26'), [111.5, 39, 39]); A.deepEqual(pr('ch/x', 'Laax', '2027-01-10'), [70.5, 24.5, 24.5]); A.deepEqual(pr('ch/x', 'Laax', '2027-01-31'), [83, 29, 29]);
+A.deepEqual(pr('at/x', 'Silvretta Montafon', '2027-02-07'), [71, 41, 41]); A(P.price({ key: 'ch/x', name: 'Laax' }, '2027-02-10').ab);
 A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 42.5]); A.equal(P.price({ key: 'fr/x', name: 'La Bresse' }, '2026-12-27').known, false);
 console.log('Alle Prüfungen bestanden', Q);
