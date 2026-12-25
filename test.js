@@ -106,4 +106,10 @@ A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 
   A.deepEqual(l('2026-12-26'), { start: '2026-12-24', end: '2026-12-25', cm: 23 }); A.equal(l('2026-12-27').end, '2026-12-25', 'Schnee nach Liftschluss zählt erst am Folgetag');
   A.deepEqual(l('2026-12-28'), { start: '2026-12-27', end: '2026-12-28', cm: 10 }); A.equal(l('2026-12-20'), null);
   A.deepEqual(Fc.span({ start: '2026-12-25', v: v.map((_, i) => i % 24) }, '2026-12-26', 9, 16), [9, 15]); A.equal(Fc.span({ start: '2026-12-25', v: [] }, '2026-12-26', 9, 16), null); }
+// Blaue Pisten
+{ const Bl = require('./blue.js'), x = (difficulty, length_m) => ({ difficulty, length_m });
+  let b = Bl.share({ slopes: [x('easy', 3000), x('intermediate', 2000), x('difficult', 1000), x('ski_route', 9000)] }); A(b.pct === 50 && b.km === 3 && b.by === 'km' && Bl.stars(b.pct) === 5);
+  b = Bl.share({ slopes: [x('easy'), x('easy'), x('difficult')] }); A(b.by === 'n' && Math.round(b.pct) === 67 && b.km === null);
+  b = Bl.share(null, { slopes_by_difficulty: { easy: { total: 1 }, intermediate: { total: 3 } } }); A(b.pct === 25 && Bl.stars(b.pct) === 2);
+  A.equal(Bl.share(null, {}), null); A.equal(Bl.share({ slopes: null }, null), null); A.equal(Bl.stars(19), 1); }
 console.log('Alle Prüfungen bestanden', Q);

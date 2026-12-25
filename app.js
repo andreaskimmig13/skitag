@@ -80,7 +80,7 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
   const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
     getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
@@ -103,6 +103,7 @@ async function loadReport(f) {
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
     depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
+    blue: (!d && old?.blue) || Blue.share(d, r),
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
 // Schneehöhen aus offiziellen Berichten für Gebiete, bei denen LiftRadar keine passenden hat (GitHub liest sie zweimal täglich).
@@ -305,13 +306,21 @@ function card({ f, r, rs, days: all }) {
   const open = st.open === f.key;
   return `<div class="card res"><button class="sum" data-tog="${esc(f.key)}" aria-expanded="${open}"><span class="name"><h3>${esc(f.name)}</h3>${r.closed ? '' : `<span class="rate">${starHtml(r.stars)}<small>${S.pts(r.points)}</small></span>`}</span><small>${esc(Notes.short(r, rs))}</small>${facts(f, r, rs)}</button>${open ? cardBody(f, r, rs, all[0]) : ''}</div>`;
 }
+// Zusatzinfo ohne Einfluss auf die Bewertung
+function blueInfo(f) {
+  const b = st.reports[f.key]?.blue; if (!b) return null;
+  const p = S.pts(b.pct), n = Blue.stars(p), w = Blue.WIDTH[f.key];
+  return { stars: starHtml(n).replace('class="stars"', 'class="stars blue"'), text: `${p} % ${b.by === 'km' ? 'der Pistenkilometer' : 'der Pisten (nach Anzahl)'}${b.km != null ? `, rund ${b.km < 10 ? S.fmt(b.km) : Math.round(b.km)} km` : ''}`, width: w ? `im Mittel ca. ${w} m breit` : null };
+}
 function cardBody(f, r, rs, t) {
+  const bl = blueInfo(f);
   const p = P.price(f, days[st.day]), dt = driveText(f), m = dt && dt.match(/^(.*) \((.*)\)$/);
   return `<div class="body"><p>${esc(Notes.long(r, rs, st.day === 0))}</p>
     ${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}
     <div class="vals">${Object.keys(CRIT).map(k => { const v = r.c[k] == null ? null : S.pts(r.c[k]); return `<div><b>${k === 'wetter' ? 'Wetter' : CRIT[k]}</b><i>${v == null ? '' : `<i class="${v >= 60 ? 'a' : v >= 40 ? 'b' : 'c'}" style="width:${v}%"></i>`}</i><b>${v == null ? '–' : v}</b></div>`; }).join('')}</div>
     <div class="tiles"><div><small>Anfahrt</small><b>${m ? m[1] : st.start ? 'unbekannt' : 'Startort fehlt'}</b><small>${m ? m[2] + ', ohne Stau' : ''}</small></div>
-    <div><small>Skipass</small><b>${p.known ? money(p, 'a') : 'nicht hinterlegt'}</b><small>${p.known ? `Kind 9: ${money(p, 'k9')}<br>Kind 6: ${money(p, 'k6')}` : ''}</small></div></div>
+    <div><small>Skipass</small><b>${p.known ? money(p, 'a') : 'nicht hinterlegt'}</b><small>${p.known ? `Kind 9: ${money(p, 'k9')}<br>Kind 6: ${money(p, 'k6')}` : ''}</small></div>
+    <div class="wide"><small>Blaue Pisten (zählt nicht zur Bewertung)</small>${bl ? `${bl.stars}<small>${bl.text}${bl.width ? '<br>' + bl.width : ''}</small>` : '<b>nicht bekannt</b>'}</div></div>
     ${st.day && t && !t.closed ? `<p class="mute">Zum Vergleich heute: ${S.pts(t.points)} Punkte</p>` : ''}
     <button class="pri" data-open="${esc(f.key)}">Alle Details</button></div>`;
 }
@@ -344,6 +353,11 @@ function tripDetail(f) {
   <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut.${g.place || f.key.startsWith('x/') ? '' : ' Der Talort ist nicht bekannt, die Zeit kann deshalb falsch sein.'} ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${P.CHECKED}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
   ${p.url ? `<div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Aktuelle Skipasspreise</a></div>` : ''}`;
 }
+function blueDetail(f) {
+  const b = blueInfo(f);
+  return `<h2>Blaue Pisten</h2>${b ? `<div class="row">${b.stars}<span>${b.text}</span></div>` : ''}
+  <p class="mute">${b ? `${b.width ? `Blaue Pisten sind ${b.width}, gemessen an den Flächen in OpenStreetMap.` : 'Die Breite der Pisten ist nicht bekannt.'} Skirouten sind nicht mitgezählt. Kinderland, Skischule und Übungslifte sind nicht berücksichtigt.` : 'Für dieses Gebiet ist nicht bekannt, welche Pisten blau sind.'} Nur zur Information, zählt nicht zur Bewertung.</p>`;
+}
 function openDetail(key, keep) {
   const f = st.favs.find(x => x.key === key); if (!f) return;
   const e = evaluate(f), r = e.days[st.day], rep = st.reports[key]; if (!r) return;
@@ -358,6 +372,7 @@ function openDetail(key, keep) {
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${S.pts(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
   <button class="txt" data-go="krit">Wann gibt es wie viele Sterne?</button>
   ${rep?.aval ? `<p>Lawinenwarnstufe abseits der Piste: <b>${Number(rep.aval)}</b> von 5</p>` : ''}
+  ${blueDetail(f)}
   ${tripDetail(f)}
   <h2>Pistenstand selbst eintragen</h2><p class="mute">Gilt 48 Stunden und ersetzt die Meldung.</p>
   <div class="two"><label>Betrieb<select id="mS"><option value="open">Geöffnet</option><option value="closed">Geschlossen</option></select></label><label>Offene km<input id="mK" type="number" inputmode="decimal" min="0" step="0.1" value="${f.manual?.openKm ?? ''}"></label></div>
