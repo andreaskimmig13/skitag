@@ -8,6 +8,7 @@
     ko: {
       regen:   { on: true, mm: 1, stars: 1 },
       wind:    { on: true, kmh: 70, hours: 3, stars: 2 },
+      orkan:   { on: true, kmh: 90, stars: 1 }, // gleiche Stundenzahl wie wind
       betrieb: { on: true, pct: 25, stars: 2 },
       schnee:  { on: true, min: 20, stars: 2 },
       nebel:   { on: true, pct: 80, sight: 300, stars: 2 },
@@ -120,7 +121,8 @@
     if (a.drop) s += (a.best - a.cur) * RECOVER[a.cause][Math.min(n, 4) - 1];
     // unter 75 % öffnen Gebiete im Schnitt gut 1 Prozentpunkt pro Tag dazu, halb nach eigenem Trend
     if (s < 0.75) s = Math.min(0.75, s + n * (0.006 + 0.5 * clamp(a.rise, 0, 0.03)));
-    if (gust >= 80) s *= 0.92;
+    // Sturm schließt Lifte. Schätzung, angelehnt an Sölden am 25.12.2026: rund 94 km/h, 1 statt 92 % offen
+    if (gust != null) s *= lerp(gust, [[75, 1], [80, 0.7], [95, 0.2], [110, 0.1]]);
     return clamp(s, 0, 1);
   }
 
@@ -193,7 +195,9 @@
     const ko = [], K = cfg.ko;
     const hit = (k, text) => ko.push({ k, stars: K[k].stars, text });
     if (K.regen.on && raw.rainDay >= K.regen.mm) hit('regen', `Regen bis Pistenmitte (${fmt(raw.rainDay)} mm)`);
-    if (K.wind.on && g.filter(v => v >= K.wind.kmh).length >= K.wind.hours) hit('wind', `Sturmböen bis ${Math.round(g[0])} km/h`);
+    const orkan = K.orkan.on && g.filter(v => v >= K.orkan.kmh).length >= K.wind.hours;
+    if (orkan) hit('orkan', `Schwerer Sturm bis ${Math.round(g[0])} km/h`);
+    else if (K.wind.on && g.filter(v => v >= K.wind.kmh).length >= K.wind.hours) hit('wind', `Sturmböen bis ${Math.round(g[0])} km/h`);
     if (K.betrieb.on && raw.share != null && raw.share * 100 < K.betrieb.pct) hit('betrieb', `Nur ${Math.round(raw.share * 100)} % der Pisten offen`);
     if (K.schnee.on && c.schnee != null && c.schnee < K.schnee.min) hit('schnee', 'Schlechter Schnee');
     raw.fogShare = vis.length ? vis.filter(v => v < K.nebel.sight).length / vis.length : 0;

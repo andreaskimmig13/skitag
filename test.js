@@ -49,6 +49,9 @@ r = run(full, on({ t: null, p: null, g: null, v: null, s: null, c: null })); A(r
   const v = { kein: q(), n10: f(n0, n4, 10), n20: f(n0, n4, 20), n40: f(n0, n4, 40), frueh10: f(n4, n9, 10), frueh20: f(n4, n9, 20) };
   A(v.n10 > v.kein && v.n20 > v.kein && v.n40 < v.kein && v.frueh10 < v.n10 && v.frueh20 < v.frueh10, JSON.stringify(v)); console.log(v);
   A(Math.abs(run(full, () => ({ t: -2 })).c.schnee - run(full, () => ({ t: -10 })).c.schnee) < 5); }
+// Sturm: ab 90 km/h höchstens 1 Stern, Prognose der offenen Pisten bricht ein
+r = run(full, on({ g: 95 })); A.equal(r.stars, 1); A(has(r, 'orkan') && !has(r, 'wind'));
+{ const o = S.analyseOpening([{ day: '2026-12-26', share: .9 }, { day: '2026-12-27', share: .9 }]), f = g => S.forecastShare(o, D, g); A(f(70) === .9 && f(80) < .7 && f(95) < .2 && f(120) > 0); }
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');
