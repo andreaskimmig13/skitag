@@ -6,6 +6,7 @@ Zeigt für die nächsten 7 Tage, ob und wo sich Skifahren lohnt.
 - `prices.js` – Skipasspreise und Talstationen (jede Saison erneuern)
 - `criteria.js` – Seite „Kriterien“ (erklärt die Bewertung)
 - `abgleich/` – täglicher Vergleich der Schneerechnung mit gemeldeten Zuständen (läuft über GitHub Actions, Ergebnis in `daten.csv`)
+- `forecast.js` – Zusatzwerte im Block „Wettervorhersage“ (nur Anzeige)
 - `comment.js` – Kommentare zu den Gebieten nach festen Regeln
 - `sora.woff2` – Schrift Sora (Lizenz: `sora-LICENSE.txt`)
 - `test.js` – Prüfung der Bewertung: `node test.js`

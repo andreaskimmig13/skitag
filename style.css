@@ -69,8 +69,8 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 .bar{height:6px;border-radius:3px;background:var(--off);margin:6px 0;overflow:hidden}
 .bar b{display:block;height:100%;background:var(--ridge2)}
 .mini{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;text-align:center;font-size:13px;margin:10px 0}
-.mini div{padding:6px 0;border-radius:8px;border:1px solid var(--line)}
-.mini .on{border:2px solid var(--act)}
+.mini button{padding:6px 0;border-radius:8px;border:1px solid var(--line);min-width:0;font-size:12px}
+.mini button.on{border:2px solid var(--act)}
 .mini b{display:block;font-size:17px}
 dialog{border:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;background:var(--card);color:var(--ink);max-height:90dvh;overflow:auto}
 dialog::backdrop{background:rgba(5,18,28,.55)}
@@ -97,3 +97,6 @@ a{color:var(--act)}
 .tab li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;font-size:15px}
 .tab li+li{border-top:1px solid var(--line)}
 .tab .r{flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.wxd div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.wxd span{color:var(--mute)}
+.wxd b{text-align:right}

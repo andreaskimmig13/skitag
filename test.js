@@ -92,4 +92,10 @@ A.deepEqual(pr('at/x', 'Ischgl - Silvretta Arena', '2026-12-28'), [83, 51, 0]); 
 A.deepEqual(pr('ch/x', 'Laax', '2026-12-26'), [111.5, 39, 39]); A.deepEqual(pr('ch/x', 'Laax', '2027-01-10'), [70.5, 24.5, 24.5]); A.deepEqual(pr('ch/x', 'Laax', '2027-01-31'), [83, 29, 29]);
 A.deepEqual(pr('at/x', 'Silvretta Montafon', '2027-02-07'), [71, 41, 41]); A(P.price({ key: 'ch/x', name: 'Laax' }, '2027-02-10').ab);
 A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 42.5]); A.equal(P.price({ key: 'fr/x', name: 'La Bresse' }, '2026-12-27').known, false);
+// Wettervorhersage in den Details
+{ const Fc = require('./forecast.js'), v = Array(22 * 24).fill(0), put = (n, cm) => { v[n * 24 + 12] = cm; }; put(13, 5); put(14, 18); put(17, 4); v[16 * 24 + 22] = 6;
+  const x = { start: '2026-12-11', v }, l = d => Fc.lastSnow(x, d, 16);
+  A.deepEqual(l('2026-12-26'), { start: '2026-12-24', end: '2026-12-25', cm: 23 }); A.equal(l('2026-12-27').end, '2026-12-25', 'Schnee nach Liftschluss zählt erst am Folgetag');
+  A.deepEqual(l('2026-12-28'), { start: '2026-12-27', end: '2026-12-28', cm: 10 }); A.equal(l('2026-12-20'), null);
+  A.deepEqual(Fc.span({ start: '2026-12-25', v: v.map((_, i) => i % 24) }, '2026-12-26', 9, 16), [9, 15]); A.equal(Fc.span({ start: '2026-12-25', v: [] }, '2026-12-26', 9, 16), null); }
 console.log('Alle Prüfungen bestanden', Q);
