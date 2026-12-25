@@ -11,6 +11,12 @@
     const v = n < 0 ? [] : x.v.slice(n + from, n + to).filter(y => y != null);
     return v.length ? [Math.min(...v), Math.max(...v)] : null;
   }
+  // Mittelwert zur Skizeit
+  function mean(x, day, from, to) {
+    const n = Math.round((Date.parse(day) - Date.parse(x.start)) / 864e5) * 24;
+    const v = n < 0 ? [] : x.v.slice(n + from, n + to).filter(y => y != null);
+    return v.length ? v.reduce((s, y) => s + y, 0) / v.length : null;
+  }
   // Letzter zusammenhängender Schneefall bis zum Ende des gewählten Skitags
   function lastSnow(x, day, to) {
     const sum = d => {
@@ -24,6 +30,6 @@
     while ((s = sum(d)) != null && s >= MIN) { cm += s; start = d; d = add(d, -1); }
     return { start, end, cm };
   }
-  const api = { span, lastSnow };
+  const api = { span, mean, lastSnow };
   if (typeof module !== 'undefined') module.exports = api; else root.Forecast = api;
 })(typeof window !== 'undefined' ? window : globalThis);

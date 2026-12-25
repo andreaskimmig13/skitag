@@ -32,13 +32,16 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 .days{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--card);border-bottom:1px solid var(--line);padding:8px 0}
 .days button{border:0;background:none;color:var(--ink);border-radius:12px;min-height:52px;margin:0 2px;padding:6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.2}
 .days button[aria-pressed=true]{background:var(--hot);color:#0a2145}
-.card.res{padding:0;border:0;border-radius:14px;margin:6px 0;box-shadow:0 1px 6px rgba(10,33,69,.08)}
-.sum{width:100%;border:0;background:none;padding:9px 14px 10px;display:block;text-align:left;border-radius:14px}
+.card.res{padding:0;border:0;border-radius:14px;margin:5px 0;box-shadow:0 1px 6px rgba(10,33,69,.08)}
+.sum{width:100%;border:0;background:none;padding:5px 14px 7px;display:block;text-align:left;border-radius:14px}
 .name{display:flex;justify-content:space-between;align-items:center;gap:8px;line-height:1.25}
 .rate{display:flex;align-items:baseline;gap:7px;flex:none}
-.rate .stars{font-size:19px;letter-spacing:0;line-height:1.2}
+.rate .stars{font-size:19px;letter-spacing:0;line-height:1.1}
 .sum .rate small{margin:0;min-width:20px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
-.sum small{display:block;font-size:13px;line-height:1.35;margin-top:1px}
+.sum small{display:block;font-size:13px;line-height:1.25;margin-top:0}
+.facts{display:flex;gap:14px;margin-top:1px;font-size:12px;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.facts>span{display:inline-flex;align-items:center;gap:4px}
+.facts svg{width:13px;height:13px;flex:none}.facts .sun{color:var(--sun)}.facts .snow{color:var(--ridge2)}
 .filter{display:flex;align-items:center;gap:6px;margin:10px 0;font-size:13px}
 .filter span{flex:1;color:var(--mute);white-space:nowrap}
 .filter button{min-height:40px;min-width:42px;padding:6px 8px;border-radius:20px;font-size:13px}
