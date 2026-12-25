@@ -31,10 +31,21 @@
     return cap(full.length <= 58 ? full : and(good.slice(0, 2)) + ', aber ' + bad[0]); // kurz halten: höchstens zwei Zeilen
   }
 
-  function long(r, rs) {
+  // Heute: gemeldete Zahlen statt Prognose
+  function reported(rs) {
+    const n = rs.count || {}, num = v => String(v).replace('.', ','), a = [];
+    if (n.lo != null && n.lt) a.push(`${n.lo} von ${n.lt} Liftanlagen`);
+    if (n.so != null && n.st) a.push(`${n.so} von ${n.st} Pisten`);
+    else if (rs.openKm != null && rs.totalKm) a.push(`${rs.est ? 'geschätzt ' : ''}${num(rs.openKm)} von ${num(rs.totalKm)} km Pisten`);
+    const miss = n.lt && !(n.so != null && n.st) ? ' Die Anzahl der offenen Pisten meldet das Gebiet nicht.' : '';
+    return a.length ? `Offen sind ${and(a)} (${rs.from}).${miss}` : `Zahlen zu Liften und Pisten fehlen (${rs.from}).`;
+  }
+
+  function long(r, rs, today) {
     const w = r.raw, c = r.c, out = [], z = w.zone, pc = c.piste == null ? null : S.pts(w.share * 100);
     if (r.closed) out.push('Das Gebiet ist zuletzt als geschlossen gemeldet.');
     else if (pc == null) out.push('Für die Pisten gibt es keine aktuelle Meldung.');
+    else if (today) out.push(reported(rs));
     else if (w.unsure && w.share < 0.75) out.push(`Nach der Sperrung sind etwa ${pc} % der Pisten zu erwarten, das ist aber unsicher.`);
     else if (w.early) out.push(`Voraussichtlich sind ${pc} % der Pisten offen, vermutlich fehlt noch Schnee oder die Saison beginnt erst.`);
     else if (pc >= 97) out.push(rs.totalKm ? `Voraussichtlich sind alle ${S.fmt(rs.totalKm)} km offen.` : 'Voraussichtlich sind alle Pisten offen.');
@@ -54,6 +65,6 @@
     if (last.length) out.push(cap(last.join(', ')).replace(/, (Sturmböen|am Berg)/, w.sunH / Math.max(1, w.hours) >= 0.3 ? ', aber $1' : ' und $1').replace(', es weht', ' und es weht') + '.');
     return out.join(' ');
   }
-  const api = { short, long };
+  const api = { short, long, reported };
   if (typeof module !== 'undefined') module.exports = api; else root.Notes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -80,7 +80,7 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
   const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
     getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
@@ -101,6 +101,7 @@ async function loadReport(f) {
   if (now != null) hist.push({ day: cd, share: now });
   st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
+    count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
     depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
@@ -191,14 +192,14 @@ async function refresh(force) {
 /* ---------- Bewertung ---------- */
 function resortState(f, h) {
   const r = st.reports[f.key], m = f.manual;
-  if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm,
+  if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm, openKm: m.openKm,
     depthCm: r?.depth, valleyCm: r?.valley, from: `von dir eingetragen, ${when(m.at)}` };
   // „seen“ ist die letzte Änderung, nicht die letzte Abfrage: Abfrage höchstens 3 Tage alt, letzte Änderung höchstens 14
   const age = t => Date.now() - new Date(t);
   if (!r || r.v !== 2 || r.status === 'no_report' || age(r.fetched || r.seen) > 72 * HOUR || age(r.seen) > 14 * 24 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
   const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
-  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, depthCm: r.depth, valleyCm: r.valley, cond: r.cond, est: r.est, seen: r.seen,
+  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, depthCm: r.depth, valleyCm: r.valley, cond: r.cond, est: r.est, seen: r.seen,
     from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
@@ -293,7 +294,7 @@ function card({ f, r, rs, days: all }) {
 }
 function cardBody(f, r, rs, t) {
   const p = P.price(f, days[st.day]), dt = driveText(f), m = dt && dt.match(/^(.*) \((.*)\)$/);
-  return `<div class="body"><p>${esc(Notes.long(r, rs))}</p>
+  return `<div class="body"><p>${esc(Notes.long(r, rs, st.day === 0))}</p>
     ${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}
     <div class="vals">${Object.keys(CRIT).map(k => { const v = r.c[k] == null ? null : S.pts(r.c[k]); return `<div><b>${k === 'wetter' ? 'Wetter' : CRIT[k]}</b><i>${v == null ? '' : `<i class="${v >= 60 ? 'a' : v >= 40 ? 'b' : 'c'}" style="width:${v}%"></i>`}</i><b>${v == null ? '–' : v}</b></div>`; }).join('')}</div>
     <div class="tiles"><div><small>Anfahrt</small><b>${m ? m[1] : st.start ? 'unbekannt' : 'Startort fehlt'}</b><small>${m ? m[2] + ', ohne Stau' : ''}</small></div>
@@ -305,7 +306,7 @@ function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
-    piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
+    piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : st.day === 0 ? `${Notes.reported(rs)} ${w.isForecast ? `Die Meldung ist nicht von heute. Für die Punkte rechnet die App mit ${S.pts(w.share * 100)} % offenen Pisten.` : `Für die Punkte zählt der offene Anteil: ${S.pts(w.share * 100)} %.`} ${whyClosed(rs)?.text || ''}` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
     schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
     wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
     wind: r.c.wind == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
