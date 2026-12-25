@@ -218,8 +218,8 @@ function ridge(best) {
 
 /* ---------- Ansichten ---------- */
 function render() {
-  document.querySelectorAll('#nav button').forEach(b => b.dataset.tab === st.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('#app').innerHTML = st.tab === 'rang' ? viewRank() : st.tab === 'fav' ? viewFav() : viewSet();
+  document.querySelectorAll('#nav button').forEach(b => b.dataset.tab === (st.tab === 'krit' ? 'set' : st.tab) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('#app').innerHTML = st.tab === 'rang' ? viewRank() : st.tab === 'fav' ? viewFav() : st.tab === 'krit' ? Criteria.view(st.cfg, starHtml) : viewSet();
   if (st.tab === 'fav') showHits();
 }
 function viewRank() {
@@ -281,6 +281,7 @@ function openDetail(key) {
   ${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}. Größere Lücken werden nicht bewertet, einzelne Stunden überbrückt.</div>` : ''}
   <p class="mute">Wetter von ${when(st.wx.at)}${r.raw.gaps.length ? '' : ', vollständig'}.</p>
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${Math.round(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
+  <button class="txt" data-go="krit">Wann gibt es wie viele Sterne?</button>
   ${rep?.aval ? `<p>Lawinenwarnstufe abseits der Piste: <b>${Number(rep.aval)}</b> von 5</p>` : ''}
   ${tripDetail(f)}
   <h2>Pistenstand selbst eintragen</h2><p class="mute">Gilt 48 Stunden und ersetzt die Meldung.</p>
@@ -359,7 +360,7 @@ function viewSet() {
   const num = (p, l, v, min, max, step = 1) => `<label>${l}<input type="number" inputmode="decimal" data-cfg="${p}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
   const cap = k => `<label>Höchstens<select data-cfg="ko.${k}.stars">${[1, 2, 3, 4].map(s => `<option value="${s}" ${c.ko[k].stars === s ? 'selected' : ''}>${s} ${s === 1 ? 'Stern' : 'Sterne'}</option>`).join('')}</select></label>`;
   const box = (k, t, inner) => `<div class="card"><label class="row"><input type="checkbox" data-cfg="ko.${k}.on" ${c.ko[k].on ? 'checked' : ''}><h3>${t}</h3></label><div class="two" style="margin-top:8px">${inner}${cap(k)}</div></div>`;
-  return `<h1>Einstellungen</h1><p class="mute">Änderungen gelten sofort für das Ranking.</p>
+  return `<h1>Einstellungen</h1><p class="mute">Änderungen gelten sofort für das Ranking.</p><button data-go="krit">So wird bewertet: alle Kriterien</button>
   <h2>Startort für die Fahrzeit</h2><div class="card">${st.start ? `<div class="row"><div class="grow"><h3>${esc(st.start.name)}</h3><small>${esc(st.start.region)}</small></div><button data-act="startdel">Entfernen</button></div>`
     : `<label class="f"><span>Ort</span><input id="sO" type="search" autocomplete="off" placeholder="Nur der Ort, keine Straße"></label><button data-act="start">Ort suchen</button><p id="sM" class="mute" role="status"></p>${(st.hits || []).map((h, i) => `<button class="card" data-start="${i}"><h3>${esc(h.name)}</h3><small>${esc(h.region)}</small></button>`).join('')}`}
     <small>Der Ort bleibt auf diesem Gerät. Zur Berechnung geht nur seine ungefähre Lage an den Routendienst OSRM.</small></div>
@@ -396,7 +397,7 @@ document.addEventListener('click', async ev => {
   if (ev.target === $('#dlg')) return $('#dlg').close();
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) go(d.tab);
-  else if (d.go) go(d.go);
+  else if (d.go) { if ($('#dlg').open) $('#dlg').close(); go(d.go); }
   else if (d.day) { st.day = +d.day; render(); }
   else if (d.open) openDetail(d.open);
   else if (d.add) { b.disabled = true; b.textContent = 'Wird hinzugefügt …'; addFav(d.add); }

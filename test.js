@@ -42,7 +42,7 @@ r = run(full, d => d === D + 'T10:00' ? { t: null, p: null } : {}); A(r.c.schnee
 r = run(full, d => d.startsWith(y) ? { p: null } : {}); A(r.c.schnee === null && r.c.wetter != null);
 r = run(full, on({ t: null, p: null, g: null, v: null, s: null, c: null })); A(r.points <= 59 && Number.isFinite(r.points));
 // Trockene Luft bremst das Tauen
-{ const w = wx(d => d >= '2026-12-26' ? { t: 5 } : {}), dry = { ...w, wet_bulb_temperature_2m: w.temperature_2m.map(t => t > 0 ? 0 : t - 1) };
+{ const w = wx(d => d >= D ? { t: 5 } : {}), dry = { ...w, wet_bulb_temperature_2m: w.temperature_2m.map(t => t > 0 ? 0 : t - 1) };
   const at = w.time.indexOf(D + 'T12:00'), a = S.snowSeries(w)[at], b = S.snowSeries(dry)[at]; A(b.W < a.W && b.v > a.v, 'trocken ' + b.v + ' / feucht ' + a.v); }
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
@@ -57,6 +57,13 @@ a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a
 a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
 A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
+// Seite „Kriterien“ stimmt mit der echten Bewertung überein
+const Kr = require('./criteria.js');
+for (const [n, t, x] of Kr.PISTE) A.equal(S.stars(run({ status: 'open', share: x, totalKm: 100 }).c.piste + 1e-9), n, t);
+for (const [n, t, x] of Kr.WIND) A.equal(S.stars(run(full, on({ g: x })).c.wind + 1e-9), n, t);
+for (const [t, s, v, p, sn] of Kr.WETTER) if (!sn) A(Math.abs(run(full, on({ t: -4, s: s * 3600, v, p })).c.wetter - Kr.weather(s, v, p, sn)) < 1e-6, t);
+{ const p = Kr.SCHNEE.map(x => Kr.snow(x[1])); A(p.every((v, i) => !i || v < p[i - 1] + 1), p.join()); console.log('Schnee-Beispiele', p.map(Math.round).join(' ')); }
+A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
 // Skipasspreise
 const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.price({ key, name, price }, d); return [x.a, x.k9, x.k6]; };
 A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);

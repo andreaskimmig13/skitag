@@ -123,6 +123,14 @@
     return clamp(s, 0, 1);
   }
 
+  // Gesamt: gewichtetes harmonisches Mittel – der schwächste Wert bremst, gute Werte gleichen ihn nicht aus.
+  // Fehlende Kriterien werden herausgerechnet, unter 5 Punkten zählt ein Wert als 5.
+  function total(c, weights) {
+    let w = 0, inv = 0;
+    for (const k of Object.keys(c)) if (c[k] != null) { w += weights[k]; inv += weights[k] / Math.max(5, c[k]); }
+    return w ? w / inv : null;
+  }
+
   /* rs: {status, totalKm, share, opening, depthCm}; h: {low, mid, high, top}; series: {low, mid, high} */
   function scoreDay(rs, h, day, cfg, series) {
     const mid = h.mid, top = h.top, idx = [];
@@ -178,11 +186,7 @@
     raw.gust = g[0];
     c.wind = g3 != null && !noWind ? lerp(g3, [[30, 100], [50, 60], [70, 20], [85, 0]]) : null;
 
-    // Gesamt: gewichtetes harmonisches Mittel – der schwächste Wert bremst, gute Werte gleichen ihn nicht aus.
-    // Fehlende Kriterien werden herausgerechnet, unter 5 Punkten zählt ein Wert als 5.
-    let w = 0, inv = 0;
-    for (const k of Object.keys(c)) if (c[k] != null) { w += cfg.weights[k]; inv += cfg.weights[k] / Math.max(5, c[k]); }
-    const rawTotal = w ? w / inv : null;
+    const rawTotal = total(c, cfg.weights);
 
     // Grenzwerte
     const ko = [], K = cfg.ko;
@@ -208,6 +212,6 @@
       ? (a.r.closed - b.r.closed) || (Math.round(b.r.points) - Math.round(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, snowSeries, scoreDay, analyseOpening, forecastShare, rank, stars, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, total, snowSeries, scoreDay, analyseOpening, forecastShare, rank, stars, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);
