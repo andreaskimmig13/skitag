@@ -72,6 +72,10 @@ for (const [n, t, x] of Kr.WIND) A.equal(S.stars(run(full, on({ g: x })).c.wind 
 for (const [t, s, v, p, sn] of Kr.WETTER) if (!sn) A(Math.abs(run(full, on({ t: -4, s: s * 3600, v, p })).c.wetter - Kr.weather(s, v, p, sn)) < 1e-6, t);
 { const p = Kr.SCHNEE.map(x => Kr.snow(x[1])); A(p.every((v, i) => !i || v < p[i - 1] + 1), p.join()); console.log('Schnee-Beispiele', p.map(Math.round).join(' ')); }
 A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
+// Nach Sperrung: unsicher, bei Lawinenstufe 4 einen Tag später
+{ const o = { cur: .01, best: .92, day: '2026-12-25', drop: true, cause: 'sturm', rise: 0 }, f = (n, aval) => S.forecastShare({ ...o, aval }, S.addDays(o.day, n), 20);
+  A(f(1, 2) > .6 && f(1, 4) < .4 && Math.abs(f(2, 4) - f(1, 2)) < .02 && f(5, 4) > .9);
+  const z = d => run({ status: 'open', share: .01, totalKm: 100, opening: o }, null, cfg, d).raw.unsure; A(z('2026-12-26') && !z('2026-12-25') && !run(full).raw.unsure); }
 // Skipasspreise
 const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.price({ key, name, price }, d); return [x.a, x.k9, x.k6]; };
 A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);

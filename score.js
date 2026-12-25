@@ -114,11 +114,12 @@
     a.cause = a.gust >= 55 ? 'sturm' : snow >= 12 || (snow >= 8 && a.gust >= 48) ? 'schneefall' : rain > 3 || temp > 1 ? 'tauwetter' : a.back ? 'erholung' : 'unklar';
     return a;
   }
+  // aval: Lawinenstufe zum Zeitpunkt der Meldung; ab 4 rückt die Wiederöffnung einen Tag nach hinten (Annahme)
   function forecastShare(a, day, gust) {
-    const n = dayDiff(a.day, day);
+    const n = dayDiff(a.day, day), late = a.aval >= 4;
     if (n <= 0) return a.cur;
     let s = a.cur;
-    if (a.drop) s += (a.best - a.cur) * RECOVER[a.cause][Math.min(n, 4) - 1];
+    if (a.drop) { const R = RECOVER[a.cause]; s += (a.best - a.cur) * (late ? (n === 1 ? R[0] / 2 : R[Math.min(n - 1, 4) - 1]) : R[Math.min(n, 4) - 1]); }
     // unter 75 % öffnen Gebiete im Schnitt gut 1 Prozentpunkt pro Tag dazu, halb nach eigenem Trend
     if (s < 0.75) s = Math.min(0.75, s + n * (0.006 + 0.5 * clamp(a.rise, 0, 0.03)));
     // Sturm schließt Lifte. Schätzung, angelehnt an Sölden am 25.12.2026: rund 94 km/h, 1 statt 92 % offen
@@ -159,6 +160,7 @@
     // 1) Pisten: immer relativ zum ganzen Gebiet
     raw.share = rs.status !== 'open' ? null : rs.opening ? forecastShare(rs.opening, day, g3) : rs.share;
     raw.km = raw.share != null && rs.totalKm ? raw.share * rs.totalKm : null;
+    raw.unsure = !!rs.opening?.drop && dayDiff(rs.opening.day, day) > 0; // Wiederöffnung nach Sperrung ist nur geschätzt
     raw.isForecast = !!rs.opening && dayDiff(rs.opening.day, day) > 0;
     c.piste = raw.share != null ? 100 * clamp(raw.share, 0, 1) : null;
 
