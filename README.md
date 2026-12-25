@@ -1,2 +1,8 @@
-# skitag
-Zeigt, ob und wo sich Skifahren lohnt
+# Skitag
+Zeigt für die nächsten 7 Tage, ob und wo sich Skifahren lohnt.
+
+- `score.js` – Bewertung (Punkte, Sterne, Grenzwerte)
+- `app.js` – Oberfläche und Datenabruf
+- `test.js` – Prüfung der Bewertung: `node test.js`
+
+Pistenstand: LiftRadar (CC BY 4.0). Wetter: Open-Meteo (CC BY 4.0, nicht kommerziell). Favoriten und Einstellungen liegen nur im Browser. Keine Schlüssel, kein Login.

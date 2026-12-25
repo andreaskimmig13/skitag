@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://liftradar.eu https://api.open-meteo.com https://geocoding-api.open-meteo.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#12324a">
+<title>Skitag</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" aria-label="Bereiche">
+  <button data-tab="rang">Ranking</button>
+  <button data-tab="fav">Favoriten</button>
+  <button data-tab="set">Einstellungen</button>
+</nav>
+<dialog id="dlg"></dialog>
+<script src="score.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+const S = require('./score.js'), A = require('assert');
+function wx(o = {}) { const t = [], n = 11 * 24, h = { time: t, temperature_2m: [], precipitation: [], wind_gusts_10m: [], visibility: [], sunshine_duration: [] };
+  for (let i = 0; i < n; i++) { const d = new Date(Date.UTC(2026, 11, 22, i)).toISOString().slice(0, 16); t.push(d); const x = { t: -5, p: 0, g: 20, v: 20000, s: 3600, ...(o.f ? o.f(d) : {}) };
+    h.temperature_2m.push(x.t); h.precipitation.push(x.p); h.wind_gusts_10m.push(x.g); h.visibility.push(x.v); h.sunshine_duration.push(x.s); } return h; }
+const big = { status: 'open', openKm: 180, totalKm: 200 }, cfg = S.DEFAULTS, D = '2026-12-27';
+const run = (r, f, c = cfg) => { const h = wx({ f }); return S.scoreDay(r, h, h, D, c, S.snowSeries(h, {})); };
+const on = o => d => d.startsWith(D) ? o : {};
+let r = run(big); A(r.stars === 5 && !r.ko.length, 'Traumtag ' + JSON.stringify(r));
+r = run(big, on({ t: 4, p: 1 })); A.equal(r.stars, 1); A.equal(r.ko[0].k, 'regen');
+r = run(big, on({ t: -4, p: 1 })); A(!r.ko.some(k => k.k === 'regen'), 'Schneefall ist kein Regen');
+r = run(big, on({ g: 80 })); A.equal(r.stars, 2); A.equal(r.ko[0].k, 'wind');
+r = run(big, d => d === D + 'T10:00' ? { g: 90 } : {}); A(!r.ko.length, 'eine Sturmstunde reicht nicht');
+r = run(big, on({ v: 100, s: 0 })); A.equal(r.ko[0].k, 'nebel'); A.equal(r.stars, 2);
+r = run({ status: 'open', openKm: 1.7, totalKm: 24 }); A.equal(r.ko[0].k, 'betrieb'); A.equal(r.stars, 2);
+r = run({ status: 'open', openKm: 40, totalKm: 200 }); A(!r.ko.length, '20 % von 200 km ist genug');
+r = run({ status: 'unknown' }); A.equal(r.stars, 3); A.equal(r.c.piste, null);
+r = run({ status: 'closed' }); A(r.closed && r.stars === 0);
+const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.stars = 3; c.ko.regen.mm = 20; r = run(big, on({ t: 4, p: 1 }), c); A(!r.ko.length, 'Grenzwert einstellbar');
+const cold = run(big).c.schnee, pow = run(big, d => d.startsWith('2026-12-26') ? { p: 1.5 } : {}).c.schnee, icy = run(big, d => d.startsWith('2026-12-25') ? { t: 5, p: 1 } : {}).c.schnee;
+A(pow > cold && cold > icy, `Pulver ${pow} > kalt ${cold} > vereist ${icy}`);
+c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(big, null, c).stars, 0);
+A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
+console.log('Alle Prüfungen bestanden', { cold, pow, icy });
