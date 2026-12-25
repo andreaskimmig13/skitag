@@ -80,7 +80,7 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && old.v === 2 && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && old.fetched && Date.now() - old.at < HOUR)) return;
   const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
     getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
