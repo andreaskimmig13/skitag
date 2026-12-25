@@ -1,0 +1,29 @@
+name: Schneehöhen lesen
+on:
+  schedule:
+    - cron: '47 7,15 * 11,12,1-4 *' # täglich gegen 9 und 17 Uhr, November bis April
+  workflow_dispatch:
+  push:
+    paths: ['schneehoehen/lesen.js', '.github/workflows/schneehoehen.yml']
+permissions:
+  contents: write
+concurrency: schneehoehen
+jobs:
+  lesen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node schneehoehen/lesen.js
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add schneehoehen/werte.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Schneehöhen $(date +'%F %H:%M')"
+          git pull --rebase
+          git push
