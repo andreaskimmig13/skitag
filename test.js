@@ -72,10 +72,15 @@ for (const [n, t, x] of Kr.WIND) A.equal(S.stars(run(full, on({ g: x })).c.wind 
 for (const [t, s, v, p, sn] of Kr.WETTER) if (!sn) A(Math.abs(run(full, on({ t: -4, s: s * 3600, v, p })).c.wetter - Kr.weather(s, v, p, sn)) < 1e-6, t);
 { const p = Kr.SCHNEE.map(x => Kr.snow(x[1])); A(p.every((v, i) => !i || v < p[i - 1] + 1), p.join()); console.log('Schnee-Beispiele', p.map(Math.round).join(' ')); }
 A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
-// Nach Sperrung: unsicher, bei Lawinenstufe 4 einen Tag später
-{ const o = { cur: .01, best: .92, day: '2026-12-25', drop: true, cause: 'sturm', rise: 0 }, f = (n, aval) => S.forecastShare({ ...o, aval }, S.addDays(o.day, n), 20);
-  A(f(1, 2) > .6 && f(1, 4) < .4 && Math.abs(f(2, 4) - f(1, 2)) < .02 && f(5, 4) > .9);
-  const z = d => run({ status: 'open', share: .01, totalKm: 100, opening: o }, null, cfg, d).raw.unsure; A(z('2026-12-26') && !z('2026-12-25') && !run(full).raw.unsure); }
+// Sperrung: Sturm nur am selben Tag, Neuschnee und Lawinenstufe 4 auch am Folgetag, danach der Stand davor
+{ const o = { cur: .01, best: .92, day: '2026-12-25', drop: true, cause: 'sturm', rise: 0 }, f = (n, x, fresh) => S.forecastShare({ ...o, ...x }, S.addDays(o.day, n), 20, fresh);
+  const N = { cause: 'schneefall' }; A.equal(f(0), .01); A.equal(f(1), .92); A(f(1, N) > .55 && f(1, N) < .65); A.equal(f(2, N), .92); A.equal(f(5, { ...N, aval: 4 }), .92);
+  A(f(1, { aval: 4 }) < .4 && f(2, { aval: 4 }) === .92 && f(1, { snow: 30 }) < .65 && f(2, { cause: 'unklar' }) < .4);
+  A(f(3, {}, 30) < .75 && f(3, {}, 10) === .92 && f(1, N, 40) === f(1, N)); // vorhergesagter Neuschnee, nicht doppelt
+  const z = (d, x) => run({ status: 'open', share: .01, totalKm: 100, opening: { ...o, ...x } }, null, cfg, d).raw;
+  A(z('2026-12-26', N).unsure && !z('2026-12-26').unsure && !z('2026-12-27', N).unsure && !z('2026-12-25', N).unsure && !run(full).raw.unsure);
+  const L = { ...N, best: .35, week: .35 }, C = require('./comment.js'), l = run({ status: 'open', share: .01, totalKm: 100, opening: { ...o, ...L } }, null, cfg, '2026-12-30');
+  A(l.raw.early && !z('2026-12-25', L).early && !z('2026-12-30', { ...L, week: .9 }).early); A(!/Sperrung/.test(C.short(l, {}) + C.long(l, {}))); console.log(C.short(l, {}), '|', C.long(l, {})); }
 // Angezeigte Punkte passen immer zu den Sternen
 for (let p = 0; p <= 100; p += 0.1) A.equal(S.stars(p), Math.min(5, Math.floor(S.pts(p) / 20) + 1)); A.equal(S.pts(0.29 * 100), 29);
 // Kommentare

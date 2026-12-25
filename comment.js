@@ -36,6 +36,7 @@
     if (r.closed) out.push('Das Gebiet ist zuletzt als geschlossen gemeldet.');
     else if (pc == null) out.push('Für die Pisten gibt es keine aktuelle Meldung.');
     else if (w.unsure && w.share < 0.75) out.push(`Nach der Sperrung sind etwa ${pc} % der Pisten zu erwarten, das ist aber unsicher.`);
+    else if (w.early) out.push(`Voraussichtlich sind ${pc} % der Pisten offen, vermutlich fehlt noch Schnee oder die Saison beginnt erst.`);
     else if (pc >= 97) out.push(rs.totalKm ? `Voraussichtlich sind alle ${S.fmt(rs.totalKm)} km offen.` : 'Voraussichtlich sind alle Pisten offen.');
     else out.push(`Voraussichtlich sind ${pc} % der Pisten offen${w.km != null ? `, rund ${w.km < 10 ? S.fmt(w.km) : Math.round(w.km)} von ${S.fmt(rs.totalKm)} km` : ''}.`);
     out.push(c.schnee == null ? 'Der Schnee lässt sich wegen fehlender Wetterdaten nicht bewerten.'

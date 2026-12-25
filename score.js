@@ -84,8 +84,9 @@
 
   /* ---------- Prognose der offenen Pisten ----------
      Anteil der gesperrten Pisten, der nach 1/2/3/4 Tagen wieder offen ist.
-     Gemessen an 116 Rückgangstagen in 119 Alpengebieten, 27.11.–24.12.2026. */
-  const RECOVER = { sturm: [0.7, 0.85, 0.95, 1], schneefall: [0.65, 0.9, 1, 1], tauwetter: [0.15, 0.8, 1, 1], unklar: [0.2, 0.3, 0.6, 0.8],
+     Gemessen an 116 Rückgangstagen in 119 Alpengebieten, 27.11.–24.12.2026.
+     Vorgabe von Andreas (statt der Messwerte): Sturm wirkt nur am selben Tag, Neuschnee höchstens noch am Folgetag. */
+  const RECOVER = { sturm: [1, 1, 1, 1], schneefall: [0.65, 1, 1, 1], tauwetter: [0.15, 0.8, 1, 1], unklar: [0.2, 0.3, 0.6, 0.8],
     erholung: [0.4, 0.6, 0.8, 0.9] }; // öffnet nach dem Rückgang schon wieder (Annahme, nicht gemessen)
 
   // hist: [{day, share}] aufsteigend, letzter Eintrag = aktuelle Meldung; h: {mid, top}
@@ -94,7 +95,7 @@
     const best = prev.length ? Math.max(...prev.map(x => x.share)) : cur.share;
     const wk = hist.filter(x => dayDiff(x.day, cur.day) <= 7);
     const rise = wk.length > 2 ? (cur.share - wk[0].share) / Math.max(1, dayDiff(wk[0].day, cur.day)) : 0;
-    const a = { cur: cur.share, day: cur.day, best, rise, drop: best - cur.share >= 0.1, cause: null };
+    const a = { cur: cur.share, day: cur.day, best, rise, drop: best - cur.share >= 0.1, cause: null, week: Math.max(...hist.map(x => x.share)) };
     if (!a.drop) { a.cause = rise * 7 >= 0.05 ? 'aufbau' : 'dauerhaft'; return a; }
     // Tag mit dem stärksten Rückgang
     const list = [...prev, cur]; let fall = 0; a.fallDay = cur.day;
@@ -115,16 +116,21 @@
     a.cause = a.gust >= 55 ? 'sturm' : snow >= 12 || (snow >= 8 && a.gust >= 48) ? 'schneefall' : rain > 3 || temp > 1 ? 'tauwetter' : a.back ? 'erholung' : 'unklar';
     return a;
   }
-  // aval: Lawinenstufe zum Zeitpunkt der Meldung; ab 4 rückt die Wiederöffnung einen Tag nach hinten (Annahme)
-  function forecastShare(a, day, gust) {
-    const n = dayDiff(a.day, day), late = a.aval >= 4;
+  // Sturm mit viel Neuschnee oder hoher Lawinenstufe wirkt wie Neuschnee
+  const causeOf = a => a.cause === 'sturm' && (a.snow >= 12 || a.aval >= 4) ? 'schneefall' : a.cause;
+  // aval: Lawinenstufe zum Zeitpunkt der Meldung; ab 4 öffnet am Folgetag nur halb so viel wieder (Annahme)
+  // fresh: vorhergesagter Neuschnee (cm) in den 24 Stunden vor dem Skitag
+  function forecastShare(a, day, gust, fresh) {
+    const n = dayDiff(a.day, day), cause = causeOf(a);
     if (n <= 0) return a.cur;
     let s = a.cur;
-    if (a.drop) { const R = RECOVER[a.cause]; s += (a.best - a.cur) * (late ? (n === 1 ? R[0] / 2 : R[Math.min(n - 1, 4) - 1]) : R[Math.min(n, 4) - 1]); }
+    if (a.drop) { s += (a.best - a.cur) * RECOVER[cause][Math.min(n, 4) - 1] * (n === 1 && a.aval >= 4 ? 0.5 : 1); }
     // unter 75 % öffnen Gebiete im Schnitt gut 1 Prozentpunkt pro Tag dazu, halb nach eigenem Trend
     if (s < 0.75) s = Math.min(0.75, s + n * (0.006 + 0.5 * clamp(a.rise, 0, 0.03)));
     // Sturm schließt Lifte. Schätzung, angelehnt an Sölden am 25.12.2026: rund 94 km/h, 1 statt 92 % offen
     if (gust != null) s *= lerp(gust, [[75, 1], [80, 0.7], [95, 0.2], [110, 0.1]]);
+    // Viel Neuschnee seit dem Vortag (Schätzung). Steckt er schon in der Sperrung von heute, nicht doppelt abziehen
+    if (fresh != null && !(n === 1 && a.drop && cause === 'schneefall')) s *= lerp(fresh, [[15, 1], [30, 0.8], [50, 0.5]]);
     return clamp(s, 0, 1);
   }
 
@@ -159,9 +165,13 @@
     const noWind = lost([top], ['wind_gusts_10m'], start, end) > 1;
 
     // 1) Pisten: immer relativ zum ganzen Gebiet
-    raw.share = rs.status !== 'open' ? null : rs.opening ? forecastShare(rs.opening, day, g3) : rs.share;
+    raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
+    raw.share = rs.status !== 'open' ? null : rs.opening ? forecastShare(rs.opening, day, g3, noSnow ? null : raw.fresh24) : rs.share;
     raw.km = raw.share != null && rs.totalKm ? raw.share * rs.totalKm : null;
-    raw.unsure = !!rs.opening?.drop && dayDiff(rs.opening.day, day) > 0; // Wiederöffnung nach Sperrung ist nur geschätzt
+    const o = rs.opening, ahead = o ? dayDiff(o.day, day) : 0;
+    raw.unsure = !!o?.drop && ahead === 1 && causeOf(o) !== 'sturm'; // Wiederöffnung am Tag nach der Sperrung ist nur geschätzt
+    // Schon vor der Sperrung wenig offen: dann fehlt eher Schnee oder die Saison beginnt erst
+    raw.early = !!o?.drop && ahead > 0 && !raw.unsure && o.cause !== 'unklar' && (o.week ?? o.best) < 0.5 && raw.share >= o.best - 0.05;
     raw.isForecast = !!rs.opening && dayDiff(rs.opening.day, day) > 0;
     c.piste = raw.share != null ? 100 * clamp(raw.share, 0, 1) : null;
 
@@ -172,7 +182,6 @@
       const q = k => avg(idx.map(i => series[z][i][k])), v = q('v'); s += W[z] * v;
       raw.zone[z] = q('W') > 0.6 ? 'nass und sulzig' : q('W') > 0.3 ? 'weich und feucht' : q('I') > 0.22 ? 'hart bis eisig' : q('U') >= 8 ? 'tief verschneit, nicht gewalzt' : q('F') >= 5 ? 'frisch verschneit' : 'griffig';
     }
-    raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
     if (rs.depthCm != null) s -= rs.depthCm < 20 ? 20 : rs.depthCm < 40 ? 8 : 0;
     c.schnee = noSnow ? null : clamp(s, 0, 100);
