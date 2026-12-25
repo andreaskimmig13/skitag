@@ -1,7 +1,7 @@
 # Skitag
 Zeigt für die nächsten 7 Tage, ob und wo sich Skifahren lohnt.
 
-- `score.js` – Bewertung (Punkte, Sterne, Grenzwerte)
+- `score.js` – Bewertung (Punkte und Sterne)
 - `app.js` – Oberfläche und Datenabruf
 - `prices.js` – Skipasspreise und Talstationen (jede Saison erneuern)
 - `criteria.js` – Seite „Kriterien“ (erklärt die Bewertung)

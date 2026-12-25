@@ -1,9 +1,10 @@
 /* Täglicher Abgleich: gemeldeter Schneezustand (LiftRadar) gegen die Rechnung der App (score.js).
+   „punkte“ ist die frühere, „neu“ die jetzige Schneerechnung.
    Hängt je Gebiet eine Zeile an abgleich/daten.csv an. Gespeichert wird die Rechnung für heute 8 Uhr
    und die Prognose für 8 Uhr in 1 und 3 Tagen, damit sich auch die Vorhersage prüfen lässt. */
-const fs = require('fs'), path = require('path'), S = require('../score.js');
+const fs = require('fs'), path = require('path'), S = require('../score.js'), Alt = require('./schnee-alt.js');
 const LR = 'https://liftradar.eu/json/', FILE = path.join(__dirname, 'daten.csv'), W = { low: 0.25, mid: 0.4, high: 0.35 };
-const HEAD = 'datum,gebiet,hoehe_mitte,meldung,gemeldet_um,schnee_berg_cm,' + ['heute', 'plus1', 'plus3'].flatMap(x => ['naesse', 'eis', 'neuschnee', 'punkte'].map(k => k + '_' + x)).join(',');
+const HEAD = 'datum,gebiet,hoehe_mitte,meldung,gemeldet_um,schnee_berg_cm,' + ['heute', 'plus1', 'plus3'].flatMap(x => ['naesse', 'eis', 'neuschnee', 'punkte'].map(k => k + '_' + x)).join(',') + ',neu_heute,neu_plus1,neu_plus3';
 const LAND = ['at', 'ch', 'it', 'de'], FAV = ['Sölden', 'Grindelwald', 'Laax', 'Flumserberg', 'Damüls', 'Montafon', 'Kronplatz', 'Seiser Alm'];
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 
@@ -31,16 +32,18 @@ function heights(d) {
   return b != null && t > b ? [0.4, 0.67, 0.9].map(q => Math.round(b + (t - b) * q)) : null;
 }
 function row(r, h, wx, day = today) {
-  const s = Object.keys(W).map((z, i) => [W[z], wx[i], S.snowSeries(wx[i])]), out = [];
+  const s = Object.keys(W).map((z, i) => [W[z], wx[i], Alt.snowSeries(wx[i]), S.split(wx[i])]), out = [], neu = [];
   for (const n of [0, 1, 3]) {
     const at = wx[1].time.indexOf(S.addDays(day, n) + 'T08:00');
     const gap = at < 72 || s.some(([, x]) => { for (let i = at - 72; i <= at; i++) if (x.temperature_2m[i] == null || x.precipitation[i] == null) return true; return false; });
+    const v = gap ? null : s.map(([w, , , y]) => { const p = S.snowDay(y, at - 8, 9, 16); return w * (p.rain + p.warm + p.fresh + p.loose); }).reduce((a, b) => a + b, 80);
+    neu.push(v == null ? '' : Math.round(Math.max(10, Math.min(100, v))));
     for (const k of ['W', 'I', 'F', 'v']) out.push(gap ? '' : s.reduce((a, [w, , x]) => a + w * x[at][k], 0).toFixed(k === 'v' ? 0 : 2));
   }
-  return [day, r.country + '/' + r.id, h[1], r.snow?.condition_type ?? '', r.lifts_updated_at || r.fetched_at || '', r.snow?.mountain_cm ?? '', ...out].join(',');
+  return [day, r.country + '/' + r.id, h[1], r.snow?.condition_type ?? '', r.lifts_updated_at || r.fetched_at || '', r.snow?.mountain_cm ?? '', ...out, ...neu].join(',');
 }
 async function main() {
-  const old = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : HEAD + '\n';
+  const old = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8').replace(/^datum,.*/, HEAD) : HEAD + '\n'; // ältere Zeilen haben die neuen Spalten nicht
   if (old.includes('\n' + today + ',')) return console.log('Heute schon erledigt.');
   const idx = (await get(LR + 'index.json')).resorts.filter(r => r.status === 'open' && LAND.includes(r.country) && r.location?.lat != null);
   const reps = (await all(idx, r => get(`${LR}${r.country}/${r.id}.json`))).filter(r => r.location && (r.snow?.condition_type || FAV.some(f => r.name.includes(f))));

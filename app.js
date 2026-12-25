@@ -10,6 +10,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('skitag.' + k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 const clone = o => JSON.parse(JSON.stringify(o));
+const CRIT_OLD = { piste: 3, schnee: 3, wetter: 2, wind: 1 };
 function mergeCfg(saved) {
   const c = clone(S.DEFAULTS);
   if (!saved) return c;
@@ -17,8 +18,9 @@ function mergeCfg(saved) {
   // frühere Regler (0 bis 100) auf Stufen 0 bis 3 umrechnen
   const top = Math.max(...Object.values(c.weights));
   if (top > 3) for (const k in c.weights) c.weights[k] = c.weights[k] > 0 ? Math.max(1, Math.round(c.weights[k] / top * 3)) : 0;
+  // unveränderte alte Standardgewichte durch die neuen ersetzen (Wetter als Einziges sehr wichtig)
+  if (saved.v !== 2 && String(Object.keys(CRIT_OLD).map(k => c.weights[k])) === String(Object.values(CRIT_OLD))) c.weights = { ...S.DEFAULTS.weights };
   for (const k of ['skiFrom', 'skiTo']) if (saved[k] != null) c[k] = saved[k];
-  for (const k in c.ko) Object.assign(c.ko[k], saved.ko && saved.ko[k]);
   return c;
 }
 
@@ -149,7 +151,7 @@ async function loadExtra(force) {
     for (let n = 0; n < p.length; n += 2) {
       const a = j[n].hourly, b = j[n + 1].hourly, start = a.time[0].slice(0, 10), cut = 14 * 24, now = a.time[cut].slice(0, 10);
       data[p[n].f.key] = { t: { start: now, v: b.temperature_2m.slice(cut) }, zero: { start: now, v: a.freezing_level_height.slice(cut) },
-        snow: { start, v: S.snowSeries(a).map(x => Math.round(x.snow * 100) / 100) } };
+        snow: { start, v: S.split(a).map(x => Math.round(x.snow * 100) / 100) } };
     }
   }
   st.fx = { sig, at: Date.now(), data }; store.set('fx', st.fx);
@@ -222,9 +224,9 @@ function resortState(f, h) {
 function evaluate(f) {
   const h = st.wx?.data[f.key];
   if (!h) return { f, days: days.map(() => null) };
-  const rs = resortState(f, h), at = rs.seen ? h.mid.time.indexOf(new Date(rs.seen).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(' ', 'T').slice(0, 13) + ':00') : -1;
+  const rs = resortState(f, h);
   const series = {};
-  for (const z of ['low', 'mid', 'high']) series[z] = S.snowSeries(h[z], { cond: rs.cond, condAt: at });
+  for (const z of ['low', 'mid', 'high']) series[z] = S.split(h[z]);
   return { f, rs, days: days.map(d => S.scoreDay(rs, h, d, st.cfg, series)) };
 }
 // Warum ist weniger als 75 % offen, und ist das vorübergehend?
@@ -281,7 +283,7 @@ function viewRank() {
     : top.r.stars >= 4 ? `${esc(nick(top.f.name))} ${top.r.raw.unsure ? 'könnte sich lohnen' : 'lohnt sich'}` : top.r.stars === 3 ? `${esc(nick(top.f.name))} ist in Ordnung` : 'Lohnt sich eher nicht';
   const bi = best.reduce((b, v, i) => i > 0 && v != null && (b < 0 || S.pts(v) > S.pts(best[b])) ? i : b, -1);
   const label = (d, i) => `${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + (S.stars(best[i]) === 1 ? ' Stern' : ' Sterne')}`;
-  return `<header class="hero">${peaks(best, st.day, !top || (top.r.c.wetter ?? 100) >= 55)}
+  return `<header class="hero">${peaks(best, st.day, !top || top.r.raw.sunH >= 0.4 * top.r.raw.hours)}
     <div class="sky"><div class="top"><b>${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })}</b><button class="round ${st.busy ? 'busy' : ''}" data-act="reload" aria-label="${st.busy ? 'Lädt' : 'Aktualisieren'}" ${st.busy ? 'disabled' : ''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button></div>
     <h1>${head}</h1><p>${near.length ? trust(st.day, top?.r.raw.unsure) : 'Erhöhe unten die Anfahrt.'}</p></div>
     <div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${label(d, i)}"><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b><span>${best[i] == null ? '–' : S.stars(best[i]) + ' ★'}</span></button>`).join('')}</div></header>
@@ -327,13 +329,19 @@ function cardBody(f, r, rs, t) {
     ${st.day && t && !t.closed ? `<p class="mute">Zum Vergleich heute: ${S.pts(t.points)} Punkte</p>` : ''}
     <button class="pri" data-open="${esc(f.key)}">Alle Details</button></div>`;
 }
+// Schneerechnung zum Nachvollziehen, z. B. „80 − 14 Regen − 12 Wärme = 54 Punkte“
+function snowSum(r) {
+  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee' };
+  const l = Object.keys(N).filter(k => p[k]).map(k => `${p[k] < 0 ? '−' : '+'} ${Math.abs(p[k])} ${N[k]}`), sum = 80 + Object.values(p).reduce((a, b) => a + b, 0);
+  return l.length ? `Rechnung: 80 ${l.join(' ')} = ${sum < 10 ? 'unter 10, gewertet als 10' : Math.min(100, sum)} Punkte.` : 'Rechnung: 80 Punkte, nichts abzuziehen.';
+}
 function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
     piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : st.day === 0 ? `${Notes.reported(rs)} ${w.isForecast ? `Die Meldung ist nicht von heute. Für die Punkte rechnet die App mit ${S.pts(w.share * 100)} % offenen Pisten.` : `Für die Punkte zählt der offene Anteil: ${S.pts(w.share * 100)} %.`} ${whyClosed(rs)?.text || ''}` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
-    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
-    wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
+    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ${snowSum(r)}${rs.depthCm != null ? ` Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}.` : ''}`,
+    wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} von ${w.hours} h Sonne${w.rainH ? `, ${w.rainH} h Regen${w.rainFrom > st.cfg.skiFrom ? ` (ab ${w.rainFrom} Uhr)` : ''}` : ''}${w.snowH ? `, ${w.snowH} h Schneefall` : ''}${w.fogH ? `, ${w.fogH} h Nebel` : ''}. Sicht meist ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte.`,
     wind: r.c.wind == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
   };
 }
@@ -368,7 +376,7 @@ function openDetail(key, keep) {
   const site = /^https?:\/\//.test(rep?.website || '') ? rep.website : null;
   $('#dlg').innerHTML = `<div class="top"><div><h1>${esc(f.name)}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · Pisten meist ${heights(f)[0]}–${heights(f)[2]} m</p></div><button data-act="close">Schließen</button></div>
   <div class="mini">${e.days.map((x, i) => `<button data-dday="${i}" data-key="${esc(key)}" class="${i === st.day ? 'on' : ''}" aria-pressed="${i === st.day}">${i ? wd(days[i], { weekday: 'short' }) : 'Heute'}<b>${!x || x.closed ? '–' : x.stars + '★'}</b></button>`).join('')}</div>
-  ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${S.pts(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>ohne Grenzwert ${S.pts(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
+  ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${S.pts(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>mit bekanntem Stand ${S.pts(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
   ${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}. Größere Lücken werden nicht bewertet, einzelne Stunden überbrückt.</div>` : ''}
   ${weatherDetail(f, r, e.rs)}
   <p class="mute">Wetter von ${when(st.wx.at)}${r.raw.gaps.length ? '' : ', vollständig'}.</p>
@@ -460,23 +468,11 @@ function setLevel(k, v) {
 function viewSet() {
   const c = st.cfg, sum = Object.values(c.weights).reduce((a, b) => a + b, 0);
   const num = (p, l, v, min, max, step = 1) => `<label>${l}<input type="number" inputmode="decimal" data-cfg="${p}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
-  const cap = k => `<label>Höchstens<select data-cfg="ko.${k}.stars">${[1, 2, 3, 4].map(s => `<option value="${s}" ${c.ko[k].stars === s ? 'selected' : ''}>${s} ${s === 1 ? 'Stern' : 'Sterne'}</option>`).join('')}</select></label>`;
-  const box = (k, t, inner) => `<div class="card"><label class="row"><input type="checkbox" data-cfg="ko.${k}.on" ${c.ko[k].on ? 'checked' : ''}><h3>${t}</h3></label><div class="two" style="margin-top:8px">${inner}${cap(k)}</div></div>`;
   return `<h1>Einstellungen</h1><p class="mute">Änderungen gelten sofort für das Ranking.</p><button data-go="krit">So wird bewertet: alle Kriterien</button>
   <h2>Startort für die Fahrzeit</h2><div class="card">${st.start ? `<div class="row"><div class="grow"><h3>${esc(st.start.name)}</h3><small>${esc(st.start.region)}</small></div><button data-act="startdel">Entfernen</button></div>`
     : `<label class="f"><span>Ort</span><input id="sO" type="search" autocomplete="off" placeholder="Nur der Ort, keine Straße"></label><button data-act="start">Ort suchen</button><p id="sM" class="mute" role="status"></p>${(st.hits || []).map((h, i) => `<button class="card" data-start="${i}"><h3>${esc(h.name)}</h3><small>${esc(h.region)}</small></button>`).join('')}`}
     <small>Der Ort bleibt auf diesem Gerät. Zur Berechnung geht nur seine ungefähre Lage an den Routendienst OSRM.</small></div>
   <h2>Gewichtung</h2><div class="card">${Object.keys(CRIT).map(k => `<div class="lev" role="group" aria-label="${CRIT[k]}"><span>${CRIT[k]}<small id="w-${k}">${sum ? Math.round(c.weights[k] / sum * 100) : 0} %</small></span><div>${LEVELS.map((l, i) => `<button data-lev="${i}" data-k="${k}" aria-pressed="${c.weights[k] === i}">${l}</button>`).join('')}</div></div>`).join('')}<p id="wM" class="mute" role="status"></p><small>Die Prozente zeigen, wie stark ein Kriterium im Vergleich zählt. Ein schwacher Wert zieht die Gesamtwertung stark nach unten, gute Werte gleichen ihn nicht aus.</small></div>
-  <h2>Grenzwerte</h2><p class="mute">Trifft einer zu, wird die Gesamtwertung begrenzt.</p>
-  ${box('regen', 'Regen bis Pistenmitte', num('ko.regen.mm', 'Ab mm pro Skitag', c.ko.regen.mm, 0.1, 50, 0.1))}
-  ${box('wind', 'Sturm am Berg', num('ko.wind.kmh', 'Böen ab km/h', c.ko.wind.kmh, 20, 200) + num('ko.wind.hours', 'Mindestens Stunden', c.ko.wind.hours, 1, 12))}
-  ${box('orkan', 'Schwerer Sturm am Berg', num('ko.orkan.kmh', 'Böen ab km/h', c.ko.orkan.kmh, 40, 200))}
-  ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100))}
-  ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
-  ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
-  ${box('trueb', 'Trübes Wetter', num('ko.trueb.max', 'Bis Punkte', c.ko.trueb.max, 1, 100))}
-  ${box('sonne', 'Wenig Sonne', num('ko.sonne.h', 'Unter Stunden', c.ko.sonne.h, 0.5, 12, 0.5))}
-  ${box('offen', 'Pistenstand oder Schnee unbekannt', '')}
   <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}</div>
   <button data-act="reset">Standardwerte wiederherstellen</button>${credits()}`;
 }

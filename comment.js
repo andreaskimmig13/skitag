@@ -7,9 +7,9 @@
 
   function short(r, rs) {
     if (r.closed) return 'Zurzeit geschlossen';
-    const w = r.raw, c = r.c, z = w.zone.mid, good = [], bad = [], ko = k => r.ko.some(x => x.k === k), sun = w.sunH / Math.max(1, w.hours);
-    if (ko('orkan') || ko('wind')) bad.push('Sturm am Berg'); else if (c.wind != null && c.wind < 40) bad.push('viel Wind');
-    if (ko('regen')) bad.push('Regen');
+    const w = r.raw, c = r.c, z = w.zone.mid, good = [], bad = [], sun = w.sunH / Math.max(1, w.hours);
+    if (c.wind != null && w.gust3 >= 70) bad.push('Sturm am Berg'); else if (c.wind != null && c.wind < 40) bad.push('viel Wind');
+    if (c.wetter != null && w.rainH) bad.push(w.rainFrom >= 13 ? 'nachmittags Regen' : 'Regen');
     if (c.piste == null) bad.push('Pistenstand unbekannt');
     else if (w.unsure && w.share < 0.75) bad.push('Öffnung nach Sperrung unsicher');
     else if (w.share < 0.5) bad.push('wenig offen');
@@ -21,9 +21,9 @@
     else good.push(/frisch/.test(z) ? 'frischer Schnee' : 'guter Schnee');
     if (c.wetter != null) {
       if (w.vis != null && w.vis < 1000) bad.push('schlechte Sicht');
-      else if (w.snowDay >= 3) bad.push('Schneefall');
+      else if (w.snowH >= 2) bad.push('Schneefall');
       else if (sun >= 0.6) good.push('sonnig');
-      else if (sun < 0.2) bad.push('trüb');
+      else if (sun < 0.2 && !w.rainH) bad.push('trüb');
     }
     if (!good.length) return cap(and(bad.slice(0, 2)));
     if (!bad.length) return cap(and(good.slice(0, 3)));
