@@ -32,6 +32,15 @@ r = run(full, d => d >= y ? { t: 3 } : {}); A.equal(r.raw.zone.mid, 'nass und su
 // Tagelanges Tauwetter: 10–15 Punkte statt 0, Grenzwert greift weiter, schlimmer bleibt schlechter
 r = run(full, d => d >= y ? { t: 8 } : {}); A(r.c.schnee >= 10 && r.c.schnee <= 15 && has(r, 'schnee') && r.stars <= 2, 'Tauwetter ' + r.c.schnee);
 A(run(full, d => d >= '2026-12-24' ? { t: 8, p: .3 } : {}).c.schnee < r.c.schnee);
+// Datenlücken: nennen und nicht bewerten statt Ersatzwerte raten
+A.equal(run(full).raw.gaps.length, 0);
+r = run(full, on({ p: null })); A(r.c.schnee === null && r.c.wetter === null && r.c.wind != null && r.stars <= 3 && r.raw.gaps[0].startsWith('Niederschlag'), JSON.stringify(r.raw.gaps));
+r = run(full, on({ v: null })); A(r.c.wetter === null && r.c.schnee != null && !has(r, 'nebel') && r.raw.gaps.join() === 'Sicht (7 Std.)');
+r = run(full, on({ g: null })); A(r.c.wind === null && r.c.wetter != null);
+r = run(full, on({ t: null })); A(r.c.schnee === null && !has(r, 'schnee') && Number.isFinite(r.points));
+r = run(full, d => d === D + 'T10:00' ? { t: null, p: null } : {}); A(r.c.schnee != null && r.c.wetter != null && r.raw.gaps.length); // eine Stunde: überbrückt, aber genannt
+r = run(full, d => d.startsWith(y) ? { p: null } : {}); A(r.c.schnee === null && r.c.wetter != null);
+r = run(full, on({ t: null, p: null, g: null, v: null, s: null, c: null })); A(r.points <= 59 && Number.isFinite(r.points));
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');

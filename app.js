@@ -251,16 +251,16 @@ function card({ f, r, rs, days: all }, i) {
   const trip = (dt ? `<div><span>Fahrzeit</span><span>${dt}</span></div>` : '') + (p.known ? `<div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div>` : '<div><span>Skipass</span><span class="mute">Preis nicht hinterlegt</span></div>');
   return `<button class="card ${r.closed ? 'closed' : ''}" data-open="${esc(f.key)}"><span class="row"><span class="pole">${r.closed ? '–' : i + 1}</span><span class="grow"><h3>${esc(f.name)}</h3><small>${km}${gem}</small></span>
     <span>${r.closed ? '' : `<div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${cmp}`}</span></span>
-    ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}<div class="trip">${trip}</div>`}</button>`;
+    ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}<div class="trip">${trip}</div>`}</button>`;
 }
 function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
     piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : `${w.isForecast ? 'Erwartet: ' : ''}${Math.round(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${Math.round(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}`,
-    schnee: `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
-    wetter: `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
-    wind: w.gust == null ? 'Keine Daten.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
+    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
+    wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
+    wind: r.c.wind == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
   };
 }
 function tripDetail(f) {
@@ -278,6 +278,8 @@ function openDetail(key) {
   $('#dlg').innerHTML = `<div class="top"><div><h1>${esc(f.name)}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · Pisten meist ${heights(f)[0]}–${heights(f)[2]} m</p></div><button data-act="close">Schließen</button></div>
   <div class="mini">${e.days.map((x, i) => `<div class="${i === st.day ? 'on' : ''}">${i ? wd(days[i], { weekday: 'short' }) : 'Heute'}<b>${!x || x.closed ? '–' : x.stars + '★'}</b></div>`).join('')}</div>
   ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>ohne Grenzwert ${Math.round(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
+  ${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}. Größere Lücken werden nicht bewertet, einzelne Stunden überbrückt.</div>` : ''}
+  <p class="mute">Wetter von ${when(st.wx.at)}${r.raw.gaps.length ? '' : ', vollständig'}.</p>
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${Math.round(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
   ${rep?.aval ? `<p>Lawinenwarnstufe abseits der Piste: <b>${Number(rep.aval)}</b> von 5</p>` : ''}
   ${tripDetail(f)}
@@ -368,7 +370,7 @@ function viewSet() {
   ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100))}
   ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
   ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
-  ${box('offen', 'Pistenstand unbekannt', '')}
+  ${box('offen', 'Pistenstand oder Schnee unbekannt', '')}
   <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}</div>
   <button data-act="reset">Standardwerte wiederherstellen</button>${credits()}`;
 }
