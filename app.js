@@ -29,7 +29,7 @@ const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt'
 
 const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
   reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
-  maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null, fx: store.get('fx', null) };
+  maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null, fx: store.get('fx', null), depths: store.get('depths', null) };
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
@@ -105,6 +105,19 @@ async function loadReport(f) {
     depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
+// Schneehöhen aus offiziellen Berichten für Gebiete, bei denen LiftRadar keine passenden hat (GitHub liest sie zweimal täglich).
+// Fällt das Laden aus, gilt der letzte Stand.
+async function loadDepths(force) {
+  if (!force && st.depths && Date.now() - st.depths.at < HOUR) return;
+  const data = await getJson('schneehoehen/werte.json');
+  st.depths = { at: Date.now(), data }; store.set('depths', st.depths);
+}
+// Älter als 4 Tage: lieber kein Wert als ein veralteter
+function depthOf(f, r) {
+  const w = st.depths?.data[f.key];
+  if (!w) return { depthCm: r?.depth, valleyCm: r?.valley };
+  return Date.now() - new Date(w.stand) < 4 * 24 * HOUR ? { depthCm: w.berg, valleyCm: w.tal, depthSrc: `${w.quelle}, ${when(w.stand)}` } : { depthCm: null, valleyCm: null };
+}
 const ZONES = ['low', 'mid', 'high', 'top'];
 async function loadWeather(force) {
   const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f), f.top].join()).join('|');
@@ -177,7 +190,7 @@ async function refresh(force) {
   st.busy = true; st.err = []; render();
   if (force) for (const k in st.reports) st.reports[k].at = 0;
   const drive = Promise.allSettled([loadDrive()]), favs = [...st.favs], rep = await Promise.allSettled(favs.map(loadReport)); // liefert auch die Pistenhöhen fürs Wetter
-  const extra = Promise.allSettled([loadExtra(force)]);
+  const extra = Promise.allSettled([loadExtra(force), loadDepths(force)]);
   const res = [...await Promise.allSettled([loadWeather(force)]), ...rep];
   await extra;
   if (res[0].status === 'rejected') st.err.push('Das Wetter konnte nicht geladen werden' + (st.wx ? `. Du siehst den Stand von ${when(st.wx.at)}.` : '. Prüfe die Verbindung und tippe auf „Aktualisieren“.'));
@@ -193,13 +206,13 @@ async function refresh(force) {
 function resortState(f, h) {
   const r = st.reports[f.key], m = f.manual;
   if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm, openKm: m.openKm,
-    depthCm: r?.depth, valleyCm: r?.valley, from: `von dir eingetragen, ${when(m.at)}` };
+    ...depthOf(f, r), from: `von dir eingetragen, ${when(m.at)}` };
   // „seen“ ist die letzte Änderung, nicht die letzte Abfrage: Abfrage höchstens 3 Tage alt, letzte Änderung höchstens 14
   const age = t => Date.now() - new Date(t);
   if (!r || r.v !== 2 || r.status === 'no_report' || age(r.fetched || r.seen) > 72 * HOUR || age(r.seen) > 14 * 24 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
   const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
-  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, depthCm: r.depth, valleyCm: r.valley, cond: r.cond, est: r.est, seen: r.seen,
+  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), cond: r.cond, est: r.est, seen: r.seen,
     from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
@@ -307,7 +320,7 @@ function reasons(r, rs) {
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
     piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : st.day === 0 ? `${Notes.reported(rs)} ${w.isForecast ? `Die Meldung ist nicht von heute. Für die Punkte rechnet die App mit ${S.pts(w.share * 100)} % offenen Pisten.` : `Für die Punkte zählt der offene Anteil: ${S.pts(w.share * 100)} %.`} ${whyClosed(rs)?.text || ''}` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
-    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe Berg ${rs.depthCm} cm`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
+    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ` + [w.fresh24 >= .5 && `${km(w.fresh24)} cm Neuschnee in 24 h`, w.rain48 >= .5 && `${km(w.rain48)} mm Regen in den 48 h davor`, rs.depthCm != null && `Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}`].filter(Boolean).join(', ') + (w.fresh24 >= .5 || w.rain48 >= .5 || rs.depthCm != null ? '.' : ''),
     wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} h Sonne, Sicht ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte${w.rainDay >= .1 ? `, ${km(w.rainDay)} mm Regen` : ''}${w.snowDay >= .5 ? `, ${km(w.snowDay)} cm Schneefall` : ''}.`,
     wind: r.c.wind == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
   };
@@ -350,7 +363,7 @@ function openDetail(key, keep) {
   <div class="two"><label>Betrieb<select id="mS"><option value="open">Geöffnet</option><option value="closed">Geschlossen</option></select></label><label>Offene km<input id="mK" type="number" inputmode="decimal" min="0" step="0.1" value="${f.manual?.openKm ?? ''}"></label></div>
   <div class="chips"><button class="pri" data-man="${esc(key)}">Pistenstand speichern</button>${f.manual ? `<button data-manx="${esc(key)}">Eintrag löschen</button>` : ''}</div>
   <div class="links">${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer">Website des Gebiets</a>` : ''}<a href="https://www.google.com/search?q=${encodeURIComponent(f.name + ' Skigebiet Webcam')}" target="_blank" rel="noopener noreferrer">Webcams suchen</a></div>
-  ${rep?.src?.length ? `<p class="mute">Quellen: ${rep.src.filter(u => /^https?:/.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(new URL(u).hostname)}</a>`).join(', ')}</p>` : ''}`;
+  ${rep?.src?.length ? `<p class="mute">Quellen: ${[...rep.src, st.depths?.data[key]?.url || ''].filter(u => /^https?:/.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(new URL(u).hostname)}</a>`).join(', ')}</p>` : ''}`;
   if (f.manual) $('#mS').value = f.manual.status;
   if (!$('#dlg').open) $('#dlg').showModal();
   if (keep) $(`#dlg [data-dday="${st.day}"]`)?.focus({ preventScroll: true }); else $('#dlg').scrollTop = 0;
