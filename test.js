@@ -19,6 +19,9 @@ r = run({ status: 'unknown' }); A.equal(r.stars, 3);
 A(run({ status: 'closed' }).closed);
 const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.mm = 20; A(!has(run(full, on({ t: 4, p: 1 }), c), 'regen'));
 c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(full, null, c).stars, 0);
+// Schwächster Wert bremst: nasser Schnee lässt sich nicht durch Sonne ausgleichen
+r = run(full, on({ t: 6 })); A(r.c.schnee < 40 && r.c.wetter > 90 && r.rawTotal < 60, 'nasser Schnee ' + r.rawTotal);
+r = run(full); { const v = Object.values(r.c); A(r.rawTotal >= Math.min(...v) && r.rawTotal <= Math.max(...v)); }
 // Schnee
 const q = f => run(full, f).c.schnee, y = '2026-12-27';
 const Q = { kalt: q(), pulver: q(d => d.startsWith(y) ? { p: 1 } : {}), warm: q(on({ t: 6 })), regenFrost: q(d => d.startsWith(y) ? { t: 4, p: 1 } : {}), tauwoche: q(d => d >= '2026-12-25' ? { t: 6, p: .3 } : {}) };

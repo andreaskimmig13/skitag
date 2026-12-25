@@ -151,10 +151,11 @@
     raw.gust = g[0];
     c.wind = g3 != null ? lerp(g3, [[30, 100], [50, 60], [70, 20], [85, 0]]) : null;
 
-    // Gesamt: fehlende Kriterien werden herausgerechnet
-    let w = 0, total = 0;
-    for (const k of Object.keys(c)) if (c[k] != null) { w += cfg.weights[k]; total += cfg.weights[k] * c[k]; }
-    const rawTotal = w ? total / w : null;
+    // Gesamt: gewichtetes harmonisches Mittel – der schwächste Wert bremst, gute Werte gleichen ihn nicht aus.
+    // Fehlende Kriterien werden herausgerechnet, unter 5 Punkten zählt ein Wert als 5.
+    let w = 0, inv = 0;
+    for (const k of Object.keys(c)) if (c[k] != null) { w += cfg.weights[k]; inv += cfg.weights[k] / Math.max(5, c[k]); }
+    const rawTotal = w ? w / inv : null;
 
     // Grenzwerte
     const ko = [], K = cfg.ko;
