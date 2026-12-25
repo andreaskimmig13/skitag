@@ -26,7 +26,9 @@
       else if (sun < 0.2) bad.push('trüb');
     }
     if (!good.length) return cap(and(bad.slice(0, 2)));
-    return cap(and(good.slice(0, bad.length ? 2 : 3)) + (bad.length ? ', aber ' + and(bad.slice(0, 2)) : ''));
+    if (!bad.length) return cap(and(good.slice(0, 3)));
+    const full = and(good.slice(0, 2)) + ', aber ' + and(bad.slice(0, 2));
+    return cap(full.length <= 58 ? full : and(good.slice(0, 2)) + ', aber ' + bad[0]); // kurz halten: höchstens zwei Zeilen
   }
 
   function long(r, rs) {
