@@ -44,6 +44,11 @@ r = run(full, on({ t: null, p: null, g: null, v: null, s: null, c: null })); A(r
 // Trockene Luft bremst das Tauen
 { const w = wx(d => d >= D ? { t: 5 } : {}), dry = { ...w, wet_bulb_temperature_2m: w.temperature_2m.map(t => t > 0 ? 0 : t - 1) };
   const at = w.time.indexOf(D + 'T12:00'), a = S.snowSeries(w)[at], b = S.snowSeries(dry)[at]; A(b.W < a.W && b.v > a.v, 'trocken ' + b.v + ' / feucht ' + a.v); }
+// Neuschnee: bis etwa 20 cm über Nacht gut, viel oder nach dem Walzen schlechter; Kälte allein bringt nichts
+{ const f = (von, bis, cm) => run(full, d => d >= von && d < bis ? { p: cm / 0.94 / ((Date.parse(bis + ':00Z') - Date.parse(von + ':00Z')) / 36e5) } : {}).c.schnee, n0 = y + 'T12:00', n4 = D + 'T04:00', n9 = D + 'T09:00';
+  const v = { kein: q(), n10: f(n0, n4, 10), n20: f(n0, n4, 20), n40: f(n0, n4, 40), frueh10: f(n4, n9, 10), frueh20: f(n4, n9, 20) };
+  A(v.n10 > v.kein && v.n20 > v.kein && v.n40 < v.kein && v.frueh10 < v.n10 && v.frueh20 < v.frueh10, JSON.stringify(v)); console.log(v);
+  A(Math.abs(run(full, () => ({ t: -2 })).c.schnee - run(full, () => ({ t: -10 })).c.schnee) < 5); }
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');

@@ -10,20 +10,20 @@
   // Beispiele Sicht & Wetter: Sonnenanteil, Sicht in m, Regen mm, Schnee cm
   const WETTER = [['Ganzer Tag Sonne, klare Sicht', 1, 20000, 0, 0], ['Halber Tag Sonne, klare Sicht', 0.5, 20000, 0, 0], ['Bedeckt, klare Sicht', 0, 20000, 0, 0],
     ['Bedeckt, Sicht 1 km', 0, 1000, 0, 0], ['Schneefall 10 cm, Sicht 1 km', 0, 1000, 0, 10], ['Nebel, Sicht unter 200 m', 0, 200, 0, 0]];
-  // Beispiele Schnee: letzte Tage als [°C Tag, °C Nacht, Regen/Schnee in mm, Wolken %]
+  // Beispiele Schnee: letzte Tage als [°C Tag, °C Nacht, Regen/Schnee in mm, Wolken %, von Uhr, bis Uhr]
   const KALT = [-3, -6, 0, 20];
-  const SCHNEE = [['Gestern gut 15 cm Neuschnee, kalt', [[-5, -8, 20, 100], [-5, -8, 0, 20]]], ['Seit Tagen kalt und trocken', [KALT]],
-    ['Tagsüber 2 °C, nachts Frost', [[2, -3, 0, 20]]], ['Zwei Tage 5 °C, nachts 2 °C', [[5, 2, 0, 20], [5, 2, 0, 20]]],
+  const SCHNEE = [['Gut 15 cm Neuschnee bis Mitternacht, gewalzt', [[-5, -5, 16.5, 100, 16, 24], [-5, -5, 0, 80]]], ['Seit Tagen kalt und trocken', [KALT]],
+    ['15 cm Neuschnee am Morgen, nicht gewalzt', [[-5, -5, 0, 100], [-5, -5, 16.5, 100, 4, 9]]], ['Tagsüber 2 °C, nachts Frost', [[2, -3, 0, 20]]], ['40 cm Neuschnee bis Mitternacht', [[-5, -5, 43, 100, 8, 24], [-5, -5, 0, 80]]], ['Zwei Tage 5 °C, nachts 2 °C', [[5, 2, 0, 20], [5, 2, 0, 20]]],
     ['Gestern 8 mm Regen, dann Frost: eisig', [[4, 3, 8, 100], [-4, -6, 0, 20]]], ['Gestern 8 mm Regen, weiter mild: nass', [[4, 3, 8, 100], [4, 2, 0, 50]]]];
 
   const weather = (sun, vis, rain, snow) => Math.max(0, Math.min(100, 100 * (0.5 * sun + 0.5 * Math.max(0, Math.min(1, Math.log(vis / 200) / Math.log(25)))) - rain * 10 - snow * 2));
   function snow(last) {
     const h = { time: [], temperature_2m: [], wet_bulb_temperature_2m: [], precipitation: [], sunshine_duration: [], cloud_cover: [] };
-    [...Array(7 - last.length).fill(KALT), ...last].forEach(([day, night, p, c], d) => {
+    [...Array(7 - last.length).fill(KALT), ...last].forEach(([day, night, p, c, a = 0, b = 24], d) => {
       for (let k = 0; k < 24; k++) {
         const on = k >= 9 && k < 17, t = on ? day : night;
         h.time.push(`2026-01-0${d + 1}T${String(k).padStart(2, '0')}:00`); h.temperature_2m.push(t); h.wet_bulb_temperature_2m.push(t - 2);
-        h.precipitation.push(p / 24); h.sunshine_duration.push(on ? 36 * (100 - c) : 0); h.cloud_cover.push(c);
+        h.precipitation.push(k >= a && k < b ? p / (b - a) : 0); h.sunshine_duration.push(on ? 36 * (100 - c) : 0); h.cloud_cover.push(c);
       }
     });
     const x = S.snowSeries(h).slice(153, 160); return x.reduce((s, v) => s + v.v, 0) / x.length;
@@ -42,7 +42,8 @@
   <h2>Pisten <small>${pc('piste')}</small></h2><p class="mute">Anteil der offenen Pisten am ganzen Gebiet. 1 % offen = 1 Punkt. Für kommende Tage wird der Anteil aus Meldung, Verlauf und Wetter geschätzt.</p>
   <ul class="tab">${PISTE.map(x => line(x[1], x[0])).join('')}</ul>
   <h2>Schnee <small>${pc('schnee')}</small></h2><p class="mute">Aus dem Wetter der letzten 6 Tage bis zum Skitag, Stunde für Stunde. Es zählen der untere (25 %), mittlere (40 %) und obere Pistenbereich (35 %).</p>
-  <ul class="tab"><li><span>Ausgangswert</span><span class="r">72</span></li><li><span>Neuschnee, solange er kalt und trocken bleibt</span><span class="r">bis +20</span></li><li><span>Kälter als −3 °C</span><span class="r">+4</span></li><li><span>Nässe durch Regen, Wärme und Sonne</span><span class="r">bis −70</span></li><li><span>Eis nach Tauen und Frost</span><span class="r">bis −42</span></li><li><span>Abgenutzte Piste</span><span class="r">bis −25</span></li><li><span>Unter 40 cm Schnee am Berg</span><span class="r">−8</span></li><li><span>Unter 20 cm Schnee am Berg</span><span class="r">−20</span></li></ul>
+  <ul class="tab"><li><span>Ausgangswert</span><span class="r">72</span></li><li><span>Neuschnee, solange er kalt und trocken bleibt</span><span class="r">bis +20</span></li><li><span>Ungewalzter Neuschnee, 1,5 je cm</span><span class="r">bis −35</span></li><li><span>Nässe durch Regen, Wärme und Sonne</span><span class="r">bis −70</span></li><li><span>Eis nach Tauen und Frost</span><span class="r">bis −42</span></li><li><span>Abgenutzte Piste</span><span class="r">bis −25</span></li><li><span>Unter 40 cm Schnee am Berg</span><span class="r">−8</span></li><li><span>Unter 20 cm Schnee am Berg</span><span class="r">−20</span></li></ul>
+  <p class="mute">Neuschnee hilft nur, solange er gewalzt werden kann. Angenommen sind rund 20 cm pro Nacht bis 4 Uhr früh. Was darüber liegt oder später fällt, kostet Punkte.</p>
   <p class="mute">Trockene Luft bremst das Tauen, klare Nächte lassen den Schnee wieder fest werden. Sehr schlechter Schnee läuft bei etwa 10 Punkten aus. Meldet ein Gebiet selbst den Zustand, fließt das ein.</p>
   <h3>Beispiele</h3><ul class="tab">${SCHNEE.map(x => ex(x[0], snow(x[1]))).join('')}</ul>
   <h2>Sicht &amp; Wetter <small>${pc('wetter')}</small></h2><p class="mute">Je zur Hälfte Sonnenanteil und Sicht (volle Punkte ab 5 km, keine unter 200 m). Abzüge: 10 Punkte je mm Regen, 2 je cm Schneefall, 3 je Grad unter −12 °C.</p>
