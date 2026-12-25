@@ -30,6 +30,14 @@
     while ((s = sum(d)) != null && s >= MIN) { cm += s; start = d; d = add(d, -1); }
     return { start, end, cm };
   }
-  const api = { span, mean, lastSnow };
+  // Sonnenstunden je Wettermodell zur Skizeit. Nur bei großer Uneinigkeit [kleinster, größter] Wert, sonst null
+  // x: {start, m: [Minuten Sonne je Stunde, eine Liste pro Modell]}, own: Wert, mit dem die App rechnet
+  function sunRange(x, day, from, to, own) {
+    const n = Math.round((Date.parse(day) - Date.parse(x.start)) / 864e5) * 24, v = own == null ? [] : [own];
+    if (n >= 0) for (const m of x.m) { const h = m.slice(n + from, n + to); if (h.length === to - from && h.every(y => y != null)) v.push(h.reduce((a, b) => a + b, 0) / 60); }
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return v.length > 1 && hi - lo >= 0.35 * (to - from) ? [lo, hi] : null;
+  }
+  const api = { span, mean, lastSnow, sunRange };
   if (typeof module !== 'undefined') module.exports = api; else root.Forecast = api;
 })(typeof window !== 'undefined' ? window : globalThis);

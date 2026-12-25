@@ -105,6 +105,9 @@ A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 
   A.deepEqual(l('2026-12-26'), { start: '2026-12-24', end: '2026-12-25', cm: 23 }); A.equal(l('2026-12-27').end, '2026-12-25', 'Schnee nach Liftschluss zählt erst am Folgetag');
   A.deepEqual(l('2026-12-28'), { start: '2026-12-27', end: '2026-12-28', cm: 10 }); A.equal(l('2026-12-20'), null);
   A.deepEqual(Fc.span({ start: '2026-12-25', v: v.map((_, i) => i % 24) }, '2026-12-26', 9, 16), [9, 15]); A.equal(Fc.span({ start: '2026-12-25', v: [] }, '2026-12-26', 9, 16), null); }
+// Hinweis, wenn die Wettermodelle bei der Sonne weit auseinanderliegen
+{ const Fc = require('./forecast.js'), m = v => Array(48).fill(v), x = (...v) => ({ start: '2026-12-29', m: v.map(m) }), g = (y, own) => Fc.sunRange(y, '2026-12-30', 9, 16, own);
+  A.deepEqual(g(x(0, 60, 30), 0), [0, 7]); A.equal(g(x(50, 60, 55), 6), null); A.deepEqual(g(x(60, null, 60), 0), [0, 7]); A.equal(g(x(null, null, null), 3), null); A.equal(Fc.sunRange(x(0, 60), '2026-12-31', 9, 16, 3), null); }
 // Blaue Pisten
 { const Bl = require('./blue.js'), x = (difficulty, length_m) => ({ difficulty, length_m });
   let b = Bl.share({ slopes: [x('easy', 3000), x('intermediate', 2000), x('difficult', 1000), x('ski_route', 9000)] }); A(b.pct === 50 && b.km === 3 && b.by === 'km' && Bl.stars(b.pct) === 5);

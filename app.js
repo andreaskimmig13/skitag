@@ -140,9 +140,22 @@ async function loadWeather(force) {
   store.set('wx', st.wx);
 }
 // Zusatzwerte für die Detailseite, getrennt geladen: fallen sie aus, läuft die Bewertung weiter
+// Sonne nach drei Wettermodellen, nur für den Hinweis bei Uneinigkeit; die Bewertung nutzt weiter ein Modell
+const MODELS = ['icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
+async function loadSun() {
+  const out = {};
+  for (let i = 0; i < st.favs.length; i += 40) {
+    const p = st.favs.slice(i, i + 40), r = await getJson('https://api.open-meteo.com/v1/forecast?latitude=' + p.map(f => f.lat) + '&longitude=' + p.map(f => f.lon) + '&elevation=' + p.map(f => heights(f)[1]) +
+      '&hourly=sunshine_duration&forecast_days=8&timezone=Europe%2FBerlin&models=' + MODELS);
+    [].concat(r).forEach((j, n) => { out[p[n].key] = { start: j.hourly.time[0].slice(0, 10), m: MODELS.map(m => (j.hourly['sunshine_duration_' + m] || []).map(v => v == null ? null : Math.round(v / 60))) }; });
+  }
+  return out;
+}
+const sunRange = (f, r, day) => { const x = st.fx?.sun?.[f.key]; return x && r.c.wetter != null ? Forecast.sunRange(x, day, st.cfg.skiFrom, st.cfg.skiTo, r.raw.sunH) : null; };
+const sunHint = (f, r, day) => { const x = sunRange(f, r, day); return x ? `Sonne unsicher: je nach Wettermodell ${S.fmt(x[0])} bis ${S.fmt(x[1])} h.` : ''; };
 async function loadExtra(force) {
   const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f)[1]].join()).join('|');
-  if (!force && st.fx && st.fx.sig === sig && Date.now() - st.fx.at < HOUR) return;
+  if (!force && st.fx && st.fx.sun !== undefined && st.fx.sig === sig && Date.now() - st.fx.at < HOUR) return;
   const pts = st.favs.flatMap(f => [{ f, e: heights(f)[1] }, { f, e: 2000 }]), data = {};
   for (let i = 0; i < pts.length; i += 40) {
     const p = pts.slice(i, i + 40);
@@ -154,7 +167,7 @@ async function loadExtra(force) {
         snow: { start, v: S.split(a).map(x => Math.round(x.snow * 100) / 100) } };
     }
   }
-  st.fx = { sig, at: Date.now(), data }; store.set('fx', st.fx);
+  st.fx = { sig, at: Date.now(), data, sun: await loadSun().catch(() => null) }; store.set('fx', st.fx);
 }
 // Fahrzeit vom Startort zur Talstation, ohne Verkehr
 const goal = f => { const x = P.find(f) || f.road; return x ? { lat: x.lat, lon: x.lon, place: x.place } : { lat: f.lat, lon: f.lon, place: null }; };
@@ -302,8 +315,9 @@ const ICON = { sun: '<circle cx="12" cy="12" r="5" fill="currentColor"/><path d=
 const icon = k => `<svg class="${k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 function facts(f, r, rs) {
   const x = st.fx?.data[f.key]?.t, t = x ? Forecast.mean(x, days[st.day], st.cfg.skiFrom, st.cfg.skiTo) : null;
+  const far = sunRange(f, r, days[st.day]); // Wettermodelle uneinig
   const sun = r.c.wetter == null ? '–' : Math.round(r.raw.sunH), v = rs.valleyCm ?? '–', b = rs.depthCm ?? '–', deg = t == null ? '–' : String(Math.round(t) || 0).replace('-', '−');
-  return `<span class="facts"><span role="img" aria-label="${sun} Stunden Sonne">${icon('sun')}${sun} h</span><span role="img" aria-label="Schneehöhe Tal ${v}, Berg ${b} Zentimeter">${icon('snow')}${v}/${b} cm</span><span>${deg} °C auf 2.000 m</span></span>`;
+  return `<span class="facts"><span role="img" aria-label="${sun} Stunden Sonne${far ? ', unsicher' : ''}">${icon('sun')}${sun} h${far ? ' ?' : ''}</span><span role="img" aria-label="Schneehöhe Tal ${v}, Berg ${b} Zentimeter">${icon('snow')}${v}/${b} cm</span><span>${deg} °C auf 2.000 m</span></span>`;
 }
 // Zugeklappt: Punkte, Sterne, kurzer Kommentar, Kennzahlen. Aufgeklappt: Kommentar, Einzelwerte, Anfahrt, Skipass
 function card({ f, r, rs, days: all }) {
@@ -320,7 +334,8 @@ function blueInfo(f) {
 function cardBody(f, r, rs, t) {
   const bl = blueInfo(f);
   const p = P.price(f, days[st.day]), dt = driveText(f), m = dt && dt.match(/^(.*) \((.*)\)$/);
-  return `<div class="body"><p>${esc(Notes.long(r, rs, st.day === 0))}</p>
+  const hint = sunHint(f, r, days[st.day]);
+  return `<div class="body"><p>${esc(Notes.long(r, rs, st.day === 0))}</p>${hint ? `<p class="mute">${hint}</p>` : ''}
     ${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}
     <div class="vals">${Object.keys(CRIT).map(k => { const v = r.c[k] == null ? null : S.pts(r.c[k]); return `<div><b>${k === 'wetter' ? 'Wetter' : CRIT[k]}</b><i>${v == null ? '' : `<i class="${v >= 60 ? 'a' : v >= 40 ? 'b' : 'c'}" style="width:${v}%"></i>`}</i><b>${v == null ? '–' : v}</b></div>`; }).join('')}</div>
     <div class="tiles"><div><small>Anfahrt</small><b>${m ? m[1] : st.start ? 'unbekannt' : 'Startort fehlt'}</b><small>${m ? m[2] + ', ohne Stau' : ''}</small></div>
@@ -355,6 +370,7 @@ function weatherDetail(f, r, rs) {
   const rep = st.reports[f.key]?.snowed;
   const row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
   return `<h2>Wettervorhersage</h2><div class="wxd">${row('Temperatur auf 2.000 m', two(t, '°C', deg))}${row('Sonne', r.c.wetter == null ? 'unbekannt' : `${S.fmt(w.sunH)} von ${c.skiTo - c.skiFrom} h`)}${row('Böen am Berg', r.c.wind == null ? 'unbekannt' : `bis ${Math.round(w.gust)} km/h`)}${row('Nullgradgrenze', two(z, 'm', m))}${row('Letzter Schneefall', snow)}</div>
+  ${sunHint(f, r, day) ? `<p class="msg">${sunHint(f, r, day)} Bewertet wird mit ${S.fmt(w.sunH)} h.</p>` : ''}
   <p class="mute">Zur Skizeit von ${c.skiFrom} bis ${c.skiTo} Uhr. Schneemenge berechnet für ${heights(f)[1].toLocaleString('de-DE')} m, nicht gemessen.${part}${/^\d{4}-\d\d-\d\d$/.test(rep || '') ? ` Das Gebiet meldet den letzten Schneefall am ${dm(rep)}` : ''}</p>`;
 }
 function tripDetail(f) {
