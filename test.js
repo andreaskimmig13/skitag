@@ -41,6 +41,9 @@ r = run(full, on({ t: null })); A(r.c.schnee === null && !has(r, 'schnee') && Nu
 r = run(full, d => d === D + 'T10:00' ? { t: null, p: null } : {}); A(r.c.schnee != null && r.c.wetter != null && r.raw.gaps.length); // eine Stunde: überbrückt, aber genannt
 r = run(full, d => d.startsWith(y) ? { p: null } : {}); A(r.c.schnee === null && r.c.wetter != null);
 r = run(full, on({ t: null, p: null, g: null, v: null, s: null, c: null })); A(r.points <= 59 && Number.isFinite(r.points));
+// Trockene Luft bremst das Tauen
+{ const w = wx(d => d >= '2026-12-26' ? { t: 5 } : {}), dry = { ...w, wet_bulb_temperature_2m: w.temperature_2m.map(t => t > 0 ? 0 : t - 1) };
+  const at = w.time.indexOf(D + 'T12:00'), a = S.snowSeries(w)[at], b = S.snowSeries(dry)[at]; A(b.W < a.W && b.v > a.v, 'trocken ' + b.v + ' / feucht ' + a.v); }
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');
