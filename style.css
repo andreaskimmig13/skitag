@@ -63,3 +63,8 @@ a{color:var(--act)}
 .links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}
 .links a{padding:10px 0}
 .pts~small{display:block;text-align:right}
+.trip{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.trip div{display:flex;justify-content:space-between;font-size:14px;gap:6px;white-space:nowrap}
+.trip div:first-child{grid-column:1/-1}
+.trip.big{grid-template-columns:1fr;padding-top:0;border:0}
+.trip.big div{font-size:16px;white-space:normal}

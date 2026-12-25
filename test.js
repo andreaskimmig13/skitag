@@ -42,4 +42,11 @@ a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a
 a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
 A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
+// Skipasspreise
+const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.price({ key, name, price }, d); return [x.a, x.k9, x.k6]; };
+A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);
+A.deepEqual(pr('ch/x', 'Grindelwald - Wengen', '2026-12-26'), [83, 0, 0]); A.deepEqual(pr('ch/x', 'Grindelwald - Wengen', '2027-01-04'), [79, 38, 38]);
+A.deepEqual(pr('ch/x', 'Flumserberg', '2026-12-28'), [72, 36, 36]); A.deepEqual(pr('ch/x', 'Flumserberg', '2027-01-01'), [76, 38, 38]);
+A.deepEqual(pr('it/x', 'Kronplatz', '2027-01-10'), [75, 53, 0]); A.deepEqual(pr('it/x', 'Seiser Alm', '2027-01-15'), [null, null, null]);
+A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 42.5]); A.equal(P.price({ key: 'fr/x', name: 'La Bresse' }, '2026-12-27').known, false);
 console.log('Alle Prüfungen bestanden', Q);

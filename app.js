@@ -1,5 +1,5 @@
 'use strict';
-const S = window.Score, $ = s => document.querySelector(s);
+const S = window.Score, P = window.Prices, $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LR = 'https://liftradar.eu/', HOUR = 3600e3;
 const CRIT = { piste: 'Pisten', schnee: 'Schnee', wetter: 'Sicht & Wetter', wind: 'Wind' };
@@ -28,7 +28,8 @@ const EXTRA = [
 const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt', 'de/todtnauberg', 'fr/la-bresse-hohneck', 'at/ski-arlberg'];
 
 const st = { tab: 'rang', day: 1, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
-  reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '' };
+  reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
+  start: store.get('start', null), drive: store.get('drive', null), hits: null };
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
@@ -118,6 +119,26 @@ async function loadWeather(force) {
   st.wx = { v: 2, sig, at: Date.now(), data };
   store.set('wx', st.wx);
 }
+// Fahrzeit vom Startort zur Talstation, ohne Verkehr
+const goal = f => { const x = P.find(f); return x ? { lat: x.lat, lon: x.lon, place: x.place } : { lat: f.lat, lon: f.lon, place: null }; };
+async function loadDrive() {
+  if (!st.start || !st.favs.length) return;
+  const g = st.favs.map(goal), sig = [st.start, ...g].map(x => x.lon + ',' + x.lat).join(';');
+  if (st.drive && st.drive.sig === sig && Date.now() - st.drive.at < 30 * 24 * HOUR) return;
+  const keys = st.favs.map(f => f.key), j = await getJson(`https://router.project-osrm.org/table/v1/driving/${sig}?sources=0&annotations=duration,distance`);
+  if (j.code !== 'Ok') throw new Error(j.code);
+  const to = {}; keys.forEach((k, i) => { const s = j.durations[0][i + 1], m = j.distances[0][i + 1]; if (s != null) to[k] = { min: s / 60, km: m / 1000 }; });
+  st.drive = { sig, at: Date.now(), to }; store.set('drive', st.drive);
+}
+function driveText(f) {
+  const d = st.start && st.drive?.to[f.key]; if (!d) return null;
+  const m = Math.round(d.min / 5) * 5, h = Math.floor(m / 60);
+  return `${h ? h + ' h ' : ''}${m % 60 || !h ? m % 60 + ' min' : ''}`.trim() + ` (${Math.round(d.km)} km)`;
+}
+function money(p, k) {
+  const v = p[k]; if (v == null) return 'unbekannt'; if (v === 0) return 'frei';
+  return (p.ab ? 'ab ' : p.ca.includes(k) ? 'ca. ' : '') + (v % 1 ? v.toFixed(2).replace('.', ',') : v) + ' ' + p.cur;
+}
 let again = false;
 async function refresh(force) {
   if (st.busy) { again = true; return; }
@@ -125,11 +146,12 @@ async function refresh(force) {
   if (!st.favs.length) return render();
   st.busy = true; st.err = []; render();
   if (force) for (const k in st.reports) st.reports[k].at = 0;
-  const favs = [...st.favs], rep = await Promise.allSettled(favs.map(loadReport)); // liefert auch die Pistenhöhen fürs Wetter
+  const drive = Promise.allSettled([loadDrive()]), favs = [...st.favs], rep = await Promise.allSettled(favs.map(loadReport)); // liefert auch die Pistenhöhen fürs Wetter
   const res = [...await Promise.allSettled([loadWeather(force)]), ...rep];
   if (res[0].status === 'rejected') st.err.push('Das Wetter konnte nicht geladen werden' + (st.wx ? `. Du siehst den Stand von ${when(st.wx.at)}.` : '. Prüfe die Verbindung und tippe auf „Aktualisieren“.'));
   const bad = favs.filter((f, i) => res[i + 1]?.status === 'rejected').map(f => f.name);
   if (bad.length) st.err.push('Pistenstand nicht aktualisiert: ' + bad.join(', '));
+  if ((await drive)[0].status === 'rejected') st.err.push('Die Fahrzeit konnte nicht geladen werden. Der Dienst ist gerade nicht erreichbar.');
   store.set('reports', st.reports);
   st.busy = false; render();
   if (again) { again = false; refresh(); }
@@ -202,6 +224,7 @@ function viewRank() {
   ${st.err.map(e => `<p class="msg">${esc(e)}</p>`).join('')}
   <div class="week">${ridge(best)}<div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + ' Sterne'}"><span class="st">${best[i] == null ? '–' : S.stars(best[i]) + '★'}</span><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b>${wd(d, { day: 'numeric', month: 'numeric' })}</button>`).join('')}</div></div>
   ${bi >= 0 ? `<p class="mute">Bester Tag ab morgen: ${wd(days[bi], { weekday: 'long' })}</p>` : ''}
+  ${st.start ? '' : '<p class="msg">Für die Fahrzeit fehlt noch dein Startort. <button class="txt" data-go="set">Startort eintragen</button></p>'}
   ${list.map((e, i) => card(e, i)).join('')}
   <p class="mute">Offene Pisten sind eine Prognose aus letzter Meldung, Verlauf und Wetter.${st.wx ? ` Wetter von ${when(st.wx.at)}.` : ''}</p>${credits()}`;
 }
@@ -212,9 +235,11 @@ function card({ f, r, rs, days: all }, i) {
     : `${r.raw.isForecast ? 'Erwartet ' : ''}${pc} %${rs.totalKm ? ` von ${S.fmt(rs.totalKm)} km offen` : ' offen'}`;
   const gem = r.raw.isForecast ? `<br>Gemeldet ${Math.round(rs.opening.cur * 100)} % (${wd(rs.opening.day, { day: 'numeric', month: 'numeric' })})${why ? ' · ' + why.short : ''}` : '';
   const cmp = st.day && t && !t.closed ? `<small>Heute ${Math.round(t.points)}</small>` : '';
+  const p = P.price(f, days[st.day]), dt = driveText(f);
+  const trip = (dt ? `<div><span>Fahrzeit</span><span>${dt}</span></div>` : '') + (p.known ? `<div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div>` : '<div><span>Skipass</span><span class="mute">Preis nicht hinterlegt</span></div>');
   return `<button class="card ${r.closed ? 'closed' : ''}" data-open="${esc(f.key)}"><span class="row"><span class="pole">${r.closed ? '–' : i + 1}</span><span class="grow"><h3>${esc(f.name)}</h3><small>${km}${gem}</small></span>
     <span>${r.closed ? '' : `<div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${cmp}`}</span></span>
-    ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}</button>`;
+    ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}<div class="trip">${trip}</div>`}</button>`;
 }
 function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
@@ -226,6 +251,13 @@ function reasons(r, rs) {
     wind: w.gust == null ? 'Keine Daten.' : `Böen bis ${Math.round(w.gust)} km/h am Berg.`
   };
 }
+function tripDetail(f) {
+  const p = P.price(f, days[st.day]), dt = driveText(f), g = goal(f);
+  return `<h2>Anfahrt und Skipass</h2><div class="trip big"><div><span>Fahrzeit${st.start ? ' ab ' + esc(st.start.name) : ''}</span><span>${dt || (st.start ? 'unbekannt' : 'Startort fehlt')}</span></div>
+    <div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div></div>
+  <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut. ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${P.CHECKED}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
+  ${p.url ? `<div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Aktuelle Skipasspreise</a></div>` : ''}`;
+}
 function openDetail(key) {
   const f = st.favs.find(x => x.key === key); if (!f) return;
   const e = evaluate(f), r = e.days[st.day], rep = st.reports[key]; if (!r) return;
@@ -236,6 +268,7 @@ function openDetail(key) {
   ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${Math.round(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>ohne Grenzwert ${Math.round(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${Math.round(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
   ${rep?.aval ? `<p>Lawinenwarnstufe abseits der Piste: <b>${Number(rep.aval)}</b> von 5</p>` : ''}
+  ${tripDetail(f)}
   <h2>Pistenstand selbst eintragen</h2><p class="mute">Gilt 48 Stunden und ersetzt die Meldung.</p>
   <div class="two"><label>Betrieb<select id="mS"><option value="open">Geöffnet</option><option value="closed">Geschlossen</option></select></label><label>Offene km<input id="mK" type="number" inputmode="decimal" min="0" step="0.1" value="${f.manual?.openKm ?? ''}"></label></div>
   <div class="chips"><button class="pri" data-man="${esc(key)}">Pistenstand speichern</button>${f.manual ? `<button data-manx="${esc(key)}">Eintrag löschen</button>` : ''}</div>
@@ -294,6 +327,7 @@ function openEdit(key) {
   $('#dlg').innerHTML = `<div class="top"><h1>${key ? esc(f.name) : 'Eigenes Gebiet'}</h1><button data-act="close">Schließen</button></div>
   <label class="f"><span>Name</span><input id="eN" value="${esc(f.name)}"></label>${key ? '' : '<button data-act="geo">Lage zum Namen suchen</button>'}<p id="eM" class="mute" role="status"></p>
   <div class="two">${n('eLa', 'Breitengrad', f.lat, 'any')}${n('eLo', 'Längengrad', f.lon, 'any')}${n('eB', 'Tal (m)', f.bottom, 1)}${n('eT', 'Berg (m)', f.top, 1)}${n('eK', 'Pisten gesamt (km)', f.totalKm, 0.1)}</div>
+  ${key ? `<h2>Eigene Skipasspreise (${P.curOf(f)})</h2><p class="mute">Leer lassen, um den hinterlegten Preis zu nutzen. 0 bedeutet frei.</p><div class="two">${n('pA', 'Erwachsener', f.price?.a, 0.5)}${n('p9', 'Kind 9', f.price?.k9, 0.5)}${n('p6', 'Kind 6', f.price?.k6, 0.5)}</div>` : ''}
   <div class="chips"><button class="pri" data-save="${esc(key || '')}">Speichern</button></div>`;
   $('#dlg').showModal();
 }
@@ -301,7 +335,9 @@ function saveEdit(key) {
   const v = id => { const s = $(id).value.trim(); return s === '' ? null : Number(s.replace(',', '.')); };
   const o = { name: $('#eN').value.trim().slice(0, 60), lat: v('#eLa'), lon: v('#eLo'), bottom: v('#eB'), top: v('#eT'), totalKm: v('#eK') };
   if (!o.name || o.lat == null || o.lon == null || o.bottom == null || !(o.top > o.bottom) || Math.abs(o.lat) > 90 || Math.abs(o.lon) > 180) { $('#eM').textContent = 'Bitte Name, Lage und Höhen ausfüllen. Der Berg muss höher liegen als das Tal.'; return; }
-  if (key) { const f = st.favs.find(x => x.key === key); if (f.bottom !== o.bottom || f.top !== o.top) { delete f.pist; f.own = true; } Object.assign(f, o); delete f.guess; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
+  if (key) { const f = st.favs.find(x => x.key === key); if (f.bottom !== o.bottom || f.top !== o.top) { delete f.pist; f.own = true; } Object.assign(f, o); delete f.guess;
+    const pr = { a: v('#pA'), k9: v('#p9'), k6: v('#p6') }; for (const k in pr) if (pr[k] == null || !(pr[k] >= 0)) delete pr[k];
+    if (Object.keys(pr).length) f.price = pr; else delete f.price; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
   saveFavs(); $('#dlg').close(); refresh();
 }
 function viewSet() {
@@ -310,6 +346,9 @@ function viewSet() {
   const cap = k => `<label>Höchstens<select data-cfg="ko.${k}.stars">${[1, 2, 3, 4].map(s => `<option value="${s}" ${c.ko[k].stars === s ? 'selected' : ''}>${s} ${s === 1 ? 'Stern' : 'Sterne'}</option>`).join('')}</select></label>`;
   const box = (k, t, inner) => `<div class="card"><label class="row"><input type="checkbox" data-cfg="ko.${k}.on" ${c.ko[k].on ? 'checked' : ''}><h3>${t}</h3></label><div class="two" style="margin-top:8px">${inner}${cap(k)}</div></div>`;
   return `<h1>Einstellungen</h1><p class="mute">Änderungen gelten sofort für das Ranking.</p>
+  <h2>Startort für die Fahrzeit</h2><div class="card">${st.start ? `<div class="row"><div class="grow"><h3>${esc(st.start.name)}</h3><small>${esc(st.start.region)}</small></div><button data-act="startdel">Entfernen</button></div>`
+    : `<label class="f"><span>Ort</span><input id="sO" type="search" autocomplete="off" placeholder="Nur der Ort, keine Straße"></label><button data-act="start">Ort suchen</button><p id="sM" class="mute" role="status"></p>${(st.hits || []).map((h, i) => `<button class="card" data-start="${i}"><h3>${esc(h.name)}</h3><small>${esc(h.region)}</small></button>`).join('')}`}
+    <small>Der Ort bleibt auf diesem Gerät. Zur Berechnung geht nur seine ungefähre Lage an den Routendienst OSRM.</small></div>
   <h2>Gewichtung</h2><div class="card">${Object.keys(CRIT).map(k => `<label class="f"><span>${CRIT[k]}<b id="w-${k}">${sum ? Math.round(c.weights[k] / sum * 100) : 0} %</b></span><input type="range" min="0" max="100" step="5" data-cfg="weights.${k}" value="${c.weights[k]}"></label>`).join('')}<small>Die Anteile werden automatisch auf 100 % umgerechnet. Ein schwacher Wert zieht die Gesamtwertung stark nach unten, gute Werte gleichen ihn nicht aus.</small></div>
   <h2>Grenzwerte</h2><p class="mute">Trifft einer zu, wird die Gesamtwertung begrenzt.</p>
   ${box('regen', 'Regen bis Pistenmitte', num('ko.regen.mm', 'Ab mm pro Skitag', c.ko.regen.mm, 0.1, 50, 0.1))}
@@ -335,7 +374,7 @@ function setCfg(el) {
   const sum = Object.values(st.cfg.weights).reduce((a, b) => a + b, 0);
   for (const k in CRIT) { const b = $('#w-' + k); if (b) b.textContent = (sum ? Math.round(st.cfg.weights[k] / sum * 100) : 0) + ' %'; }
 }
-const credits = () => `<p class="mute">Daten: <a href="https://liftradar.eu" target="_blank" rel="noopener noreferrer">LiftRadar</a> (CC BY 4.0), <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0), Höhen: OpenSkiData, © OpenStreetMap-Mitwirkende (ODbL). Ohne Gewähr, vor der Abfahrt beim Skigebiet prüfen.</p>`;
+const credits = () => `<p class="mute">Daten: <a href="https://liftradar.eu" target="_blank" rel="noopener noreferrer">LiftRadar</a> (CC BY 4.0), <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0), Fahrzeit: <a href="https://project-osrm.org" target="_blank" rel="noopener noreferrer">OSRM</a>, Höhen: OpenSkiData, © OpenStreetMap-Mitwirkende (ODbL). Ohne Gewähr, vor der Abfahrt beim Skigebiet prüfen.</p>`;
 
 /* ---------- Bedienung ---------- */
 function go(tab) { st.tab = tab; render(); scrollTo(0, 0); if (tab === 'fav') loadIndex().then(showHits, () => { const b = $('#hits'); if (b) b.innerHTML = '<p class="msg">Die Gebietsliste ist gerade nicht erreichbar.</p>'; }); }
@@ -361,6 +400,17 @@ document.addEventListener('click', async ev => {
   else if (d.act === 'close') $('#dlg').close();
   else if (d.act === 'new') openEdit(null);
   else if (d.act === 'reset') { st.cfg = clone(S.DEFAULTS); store.set('cfg', st.cfg); render(); }
+  else if (d.start) { st.start = st.hits[+d.start]; st.hits = null; store.set('start', st.start); render(); refresh(); }
+  else if (d.act === 'startdel') { st.start = st.drive = null; store.set('start', null); store.set('drive', null); render(); }
+  else if (d.act === 'start') {
+    const n = $('#sO').value.trim(); if (!n) return $('#sO').focus();
+    $('#sM').textContent = 'Suche läuft …';
+    try {
+      const l = (await getJson('https://geocoding-api.open-meteo.com/v1/search?count=5&language=de&name=' + encodeURIComponent(n))).results || [];
+      st.hits = l.map(x => ({ name: x.name, region: [x.admin3, x.admin1, x.country].filter(Boolean).join(', '), lat: +x.latitude.toFixed(3), lon: +x.longitude.toFixed(3) }));
+      render(); $('#sO').value = n; $('#sM').textContent = l.length ? 'Tippe auf deinen Ort:' : 'Nicht gefunden. Versuche den nächsten größeren Ort.';
+    } catch { $('#sM').textContent = 'Die Suche ist gerade nicht erreichbar.'; }
+  }
   else if (d.act === 'geo') {
     const n = $('#eN').value.trim(); if (!n) return $('#eN').focus();
     $('#eM').textContent = 'Suche läuft …';
