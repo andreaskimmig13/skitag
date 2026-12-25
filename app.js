@@ -27,7 +27,7 @@ const EXTRA = [
 ];
 const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt', 'de/todtnauberg', 'fr/la-bresse-hohneck', 'at/ski-arlberg'];
 
-const st = { tab: 'rang', day: 1, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
+const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
   reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
   start: store.get('start', null), drive: store.get('drive', null), hits: null };
 let days = [];
@@ -206,16 +206,22 @@ function whyClosed(rs) {
 /* ---------- Bausteine ---------- */
 const starHtml = n => `<span class="stars" role="img" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
 const trust = (i, unsure) => i < 3 && !unsure ? 'Verlässlichkeit hoch' : i < 5 ? 'Verlässlichkeit mittel' : 'Nur eine Tendenz';
-function ridge(best) {
-  const y = p => 90 - (p == null ? 0 : p) * 0.8, X = i => 50 + i * 100, W = best.length * 100;
-  let d = `M0 ${y((best[0] ?? 0) * .45)}`, back = 'M0 80';
-  best.forEach((p, i) => {
-    d += `L${X(i)} ${y(p)}`;
-    const nx = best[i + 1];
-    d += `L${X(i) + 50} ${nx === undefined ? y((p ?? 0) * .45) : y(Math.min(p ?? 0, nx ?? 0) * .55)}`;
-    back += `L${X(i) - 18} ${y((p ?? 0) * .7) - 6}L${X(i) + 34} ${y((p ?? 0) * .35) - 4}`;
+// Bergkette = Wochenvorschau: Gipfelhöhe ist der beste Wert des Tages, die Fahne steht auf dem gewählten Tag
+function peaks(best, day, sunny) {
+  const n = best.length, X = i => (i + 0.5) * 390 / n, Y = best.map(p => 296 - 1.4 * (p ?? 8)), f = v => v.toFixed(1);
+  const V = Array.from({ length: n + 1 }, (_, i) => Math.min(288, Math.max(Y[i - 1] ?? 0, Y[i] ?? 0) + 40));
+  let d = `M0 ${f(V[0])}`, caps = '';
+  Y.forEach((y, i) => {
+    const x = X(i), h = 195 / n; d += `L${f(x)} ${f(y)}L${f(x + h)} ${f(V[i + 1])}`;
+    if ((best[i] ?? 0) >= 30) { const l = (V[i] - y) * .33, r = (V[i + 1] - y) * .33, a = h * .33;
+      caps += `M${f(x)} ${f(y)}L${f(x + a)} ${f(y + r)}L${f(x + a * .5)} ${f(y + r * .8)}L${f(x)} ${f(y + Math.min(l, r) * 1.25)}L${f(x - a * .5)} ${f(y + l * .8)}L${f(x - a)} ${f(y + l)}Z`; }
   });
-  return `<svg viewBox="0 0 ${W} 168" preserveAspectRatio="none" aria-hidden="true"><path d="${back}L${W} 98H0Z" fill="var(--ridge2)" opacity=".45"/><path d="${d}L${W} 98H0Z" fill="var(--ridge)"/></svg>`;
+  const fx = X(day), fy = Y[day];
+  return `<svg viewBox="0 0 390 290" preserveAspectRatio="none" aria-hidden="true">
+    ${sunny ? '<circle cx="322" cy="128" r="32" fill="var(--sunny)"/>' : '<path d="M268 142a18 18 0 0 1 4-35 27 27 0 0 1 51-5 21 21 0 0 1 9 40Z" fill="var(--cloud)"/>'}
+    <path d="M0 236L46 192L82 224L140 166L190 220L236 176L290 226L338 184L390 228V290H0Z" fill="var(--far)"/><path d="M0 274L38 246L78 268L130 218L170 260L214 222L262 268L306 228L350 262L390 242V290H0Z" fill="var(--near)"/>
+    <path d="${d}V290H0Z" fill="var(--ridge)"/><path d="${caps}" fill="#fff"/>
+    <path d="M${f(fx)} ${f(fy + 2)}v-32" stroke="#fff" stroke-width="2.5"/><path d="M${f(fx + 1)} ${f(fy - 30)}l${day > n - 2 ? -23 : 22} 8l${day > n - 2 ? 23 : -22} 8Z" fill="var(--hot)"/></svg>`;
 }
 
 /* ---------- Ansichten ---------- */
@@ -231,29 +237,36 @@ function viewRank() {
   const list = S.rank(ev.map(e => ({ ...e, r: e.days[st.day] })));
   const top = list[0]?.r && !list[0].r.closed ? list[0] : null;
   const head = !st.wx ? (st.busy ? 'Daten werden geladen …' : 'Noch keine Daten') : !top ? 'Alle Favoriten geschlossen'
-    : top.r.stars >= 4 ? `${esc(top.f.name)} ${top.r.raw.unsure ? 'könnte sich lohnen' : 'lohnt sich'}` : top.r.stars === 3 ? `${esc(top.f.name)} ist in Ordnung` : 'Lohnt sich eher nicht';
+    : top.r.stars >= 4 ? `${esc(nick(top.f.name))} ${top.r.raw.unsure ? 'könnte sich lohnen' : 'lohnt sich'}` : top.r.stars === 3 ? `${esc(nick(top.f.name))} ist in Ordnung` : 'Lohnt sich eher nicht';
   const bi = best.reduce((b, v, i) => i > 0 && v != null && (b < 0 || S.pts(v) > S.pts(best[b])) ? i : b, -1);
-  return `<div class="top"><div><h1>${head}</h1><p class="mute">${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })} · ${trust(st.day, top?.r.raw.unsure)}</p></div>
-    <button data-act="reload" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Lädt …' : 'Aktualisieren'}</button></div>
+  const label = (d, i) => `${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + (S.stars(best[i]) === 1 ? ' Stern' : ' Sterne')}`;
+  return `<header class="hero">${peaks(best, st.day, !top || (top.r.c.wetter ?? 100) >= 55)}
+    <div class="sky"><div class="top"><b>${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })}</b><button class="round ${st.busy ? 'busy' : ''}" data-act="reload" aria-label="${st.busy ? 'Lädt' : 'Aktualisieren'}" ${st.busy ? 'disabled' : ''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button></div>
+    <h1>${head}</h1><p>${trust(st.day, top?.r.raw.unsure)}</p></div>
+    <div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${label(d, i)}"><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b><span>${best[i] == null ? '–' : S.stars(best[i]) + ' ★'}</span></button>`).join('')}</div></header>
   ${st.err.map(e => `<p class="msg">${esc(e)}</p>`).join('')}
-  <div class="week">${ridge(best)}<div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + ' Sterne'}"><span class="st">${best[i] == null ? '–' : S.stars(best[i]) + '★'}</span><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b>${wd(d, { day: 'numeric', month: 'numeric' })}</button>`).join('')}</div></div>
   ${bi >= 0 ? `<p class="mute">Bester Tag ab morgen: ${wd(days[bi], { weekday: 'long' })}</p>` : ''}
   ${st.start ? '' : '<p class="msg">Für die Fahrzeit fehlt noch dein Startort. <button class="txt" data-go="set">Startort eintragen</button></p>'}
-  ${list.map((e, i) => card(e, i)).join('')}
+  ${list.map(card).join('')}
   <p class="mute">Offene Pisten sind eine Prognose aus letzter Meldung, Verlauf und Wetter.${st.wx ? ` Wetter von ${when(st.wx.at)}.` : ''}</p>${credits()}`;
 }
-function card({ f, r, rs, days: all }, i) {
-  if (!r) return `<div class="card"><h3>${esc(f.name)}</h3><small>${st.busy ? 'Wird geladen …' : 'Keine Wetterdaten'}</small></div>`;
-  const pc = r.raw.share != null ? S.pts(r.raw.share * 100) : null, why = whyClosed(rs), t = all[0];
-  const km = rs.status === 'closed' ? 'Geschlossen' : rs.status !== 'open' ? 'Keine Meldung' : pc == null ? 'Geöffnet, Anteil unbekannt'
-    : `${r.raw.isForecast ? 'Erwartet ' : ''}${pc} %${rs.totalKm ? ` von ${S.fmt(rs.totalKm)} km offen` : ' offen'}`;
-  const gem = r.raw.isForecast ? `<br>Gemeldet ${S.pts(rs.opening.cur * 100)} % (${wd(rs.opening.day, { day: 'numeric', month: 'numeric' })})${why ? ' · ' + why.short : ''}` : '';
-  const cmp = st.day && t && !t.closed ? `<small>Heute ${S.pts(t.points)}</small>` : '';
-  const p = P.price(f, days[st.day]), dt = driveText(f);
-  const trip = (dt ? `<div><span>Fahrzeit</span><span>${dt}</span></div>` : '') + (p.known ? `<div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div>` : '<div><span>Skipass</span><span class="mute">Preis nicht hinterlegt</span></div>');
-  return `<button class="card ${r.closed ? 'closed' : ''}" data-open="${esc(f.key)}"><span class="row"><span class="pole">${r.closed ? '–' : i + 1}</span><span class="grow"><h3>${esc(f.name)}</h3><small>${km}${gem}</small></span>
-    <span>${r.closed ? '' : `<div class="pts">${S.pts(r.points)}</div>${starHtml(r.stars)}${cmp}`}</span></span>
-    ${r.closed ? '' : `<div class="crit">${Object.keys(CRIT).map(k => `<div><span>${k === 'wetter' ? 'Wetter' : CRIT[k]}</span>${r.c[k] == null ? '<span class="mute">unbekannt</span>' : starHtml(S.stars(r.c[k]))}</div>`).join('')}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}<div class="trip">${trip}</div>`}</button>`;
+const nick = n => n.length > 20 ? n.split(' ')[0] : n; // lange Namen in der Überschrift kürzen
+// Zugeklappt: Punkte, Sterne, kurzer Kommentar. Aufgeklappt: Kommentar, Einzelwerte, Anfahrt, Skipass
+function card({ f, r, rs, days: all }) {
+  if (!r) return `<div class="card pad"><h3>${esc(f.name)}</h3><small>${st.busy ? 'Wird geladen …' : 'Keine Wetterdaten'}</small></div>`;
+  const open = st.open === f.key;
+  return `<div class="card res"><button class="sum" data-tog="${esc(f.key)}" aria-expanded="${open}"><span class="score ${r.closed ? 'c' : r.stars >= 4 ? 'a' : r.stars === 3 ? 'b' : 'c'}">${r.closed ? '–' : S.pts(r.points)}</span>
+    <span class="grow"><span class="name"><h3>${esc(f.name)}</h3>${r.closed ? '' : starHtml(r.stars)}</span><small>${esc(Notes.short(r, rs))}</small></span></button>${open ? cardBody(f, r, rs, all[0]) : ''}</div>`;
+}
+function cardBody(f, r, rs, t) {
+  const p = P.price(f, days[st.day]), dt = driveText(f), m = dt && dt.match(/^(.*) \((.*)\)$/);
+  return `<div class="body"><p>${esc(Notes.long(r, rs))}</p>
+    ${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}</div>` : ''}
+    <div class="vals">${Object.keys(CRIT).map(k => { const v = r.c[k] == null ? null : S.pts(r.c[k]); return `<div><b>${k === 'wetter' ? 'Wetter' : CRIT[k]}</b><i>${v == null ? '' : `<i class="${v >= 60 ? 'a' : v >= 40 ? 'b' : 'c'}" style="width:${v}%"></i>`}</i><b>${v == null ? '–' : v}</b></div>`; }).join('')}</div>
+    <div class="tiles"><div><small>Anfahrt</small><b>${m ? m[1] : st.start ? 'unbekannt' : 'Startort fehlt'}</b><small>${m ? m[2] + ', ohne Stau' : ''}</small></div>
+    <div><small>Skipass</small><b>${p.known ? money(p, 'a') : 'nicht hinterlegt'}</b><small>${p.known ? `Kind 9: ${money(p, 'k9')}<br>Kind 6: ${money(p, 'k6')}` : ''}</small></div></div>
+    ${st.day && t && !t.closed ? `<p class="mute">Zum Vergleich heute: ${S.pts(t.points)} Punkte</p>` : ''}
+    <button class="pri" data-open="${esc(f.key)}">Alle Details</button></div>`;
 }
 function reasons(r, rs) {
   const w = r.raw, km = x => S.fmt(x);
@@ -402,6 +415,7 @@ document.addEventListener('click', async ev => {
   if (d.tab) go(d.tab);
   else if (d.go) { if ($('#dlg').open) $('#dlg').close(); go(d.go); }
   else if (d.day) { st.day = +d.day; render(); }
+  else if (d.tog) { st.open = st.open === d.tog ? null : d.tog; render(); [...document.querySelectorAll('[data-tog]')].find(x => x.dataset.tog === d.tog)?.focus({ preventScroll: true }); }
   else if (d.open) openDetail(d.open);
   else if (d.add) { b.disabled = true; b.textContent = 'Wird hinzugefügt …'; addFav(d.add); }
   else if (d.del) { if (b.dataset.sure) { st.favs = st.favs.filter(f => f.key !== d.del); delete st.reports[d.del]; saveFavs(); store.set('reports', st.reports); render(); } else { b.dataset.sure = 1; b.textContent = 'Wirklich?'; } }

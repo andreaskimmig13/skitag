@@ -78,6 +78,10 @@ A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
   const z = d => run({ status: 'open', share: .01, totalKm: 100, opening: o }, null, cfg, d).raw.unsure; A(z('2026-12-26') && !z('2026-12-25') && !run(full).raw.unsure); }
 // Angezeigte Punkte passen immer zu den Sternen
 for (let p = 0; p <= 100; p += 0.1) A.equal(S.stars(p), Math.min(5, Math.floor(S.pts(p) / 20) + 1)); A.equal(S.pts(0.29 * 100), 29);
+// Kommentare
+const N = require('./comment.js'), rsF = { totalKm: 100 }, sat = o => { const x = run(...o); return [N.short(x, rsF), N.long(x, rsF)]; };
+for (const o of [[full], [full, on({ g: 95 })], [full, on({ t: 4, p: 1 })], [{ status: 'unknown' }], [{ status: 'closed' }], [full, on({ v: 300, s: 0 })], [full, d => d >= '2026-12-26' ? { t: 8 } : {}], [full, on({ t: null, p: null, g: null, v: null, s: null })], [{ status: 'open', share: 0.3, totalKm: 100 }, on({ s: 0 })]]) {
+  const [k, l] = sat(o); A(k && k.length <= 90 && !/undefined|NaN|null/.test(k + l), k + l); const n = l.split(/\. (?=[A-ZÄÖÜ])/).length; A(n >= 2 && n <= 3, l); console.log('-', k, '|', l); }
 // Skipasspreise
 const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.price({ key, name, price }, d); return [x.a, x.k9, x.k6]; };
 A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);

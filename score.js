@@ -178,6 +178,7 @@
     c.schnee = noSnow ? null : clamp(s, 0, 100);
 
     // 3) Sicht & Wetter
+    raw.hours = idx.length;
     raw.sunH = sum(idx, i => (mid.sunshine_duration[i] || 0) / 3600);
     raw.temp = avg(idx.map(i => mid.temperature_2m[i]).filter(v => v != null));
     raw.rainDay = sum(idx, i => series.mid[i].rain);
