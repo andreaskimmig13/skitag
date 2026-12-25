@@ -99,7 +99,7 @@ async function loadReport(f) {
   const cd = dayOf(r.status_from || r.fetched_at);
   const hist = Object.keys(per).filter(x => x < cd).sort().map(day => ({ day, share: per[day] }));
   if (now != null) hist.push({ day: cd, share: now });
-  st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, website: r.website, hist, low: lowClosed(d),
+  st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     depth: r.snow?.mountain_cm, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level,
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
@@ -174,12 +174,13 @@ function resortState(f, h) {
   const r = st.reports[f.key], m = f.manual;
   if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm,
     depthCm: r?.depth, from: `von dir eingetragen, ${when(m.at)}` };
-  // Meldungen, die älter als 3 Tage sind, zählen nicht mehr
-  if (!r || r.v !== 2 || r.status === 'no_report' || Date.now() - new Date(r.seen) > 72 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
+  // „seen“ ist die letzte Änderung, nicht die letzte Abfrage: Abfrage höchstens 3 Tage alt, letzte Änderung höchstens 14
+  const age = t => Date.now() - new Date(t);
+  if (!r || r.v !== 2 || r.status === 'no_report' || age(r.fetched || r.seen) > 72 * HOUR || age(r.seen) > 14 * 24 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
   const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
   return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, depthCm: r.depth, cond: r.cond, est: r.est, seen: r.seen,
-    from: `Meldung vom ${when(r.seen)}` };
+    from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
   const h = st.wx?.data[f.key];
