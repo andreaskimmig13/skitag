@@ -29,6 +29,9 @@ A(Q.pulver > Q.kalt && Q.kalt > Q.warm && Q.warm > Q.tauwoche && Q.kalt > Q.rege
 // Text passt zur Nässe: aufgeweicht = höchstens 3 Sterne, durchnässt = höchstens 2
 r = run(full, on({ t: 3 })); A.equal(r.raw.zone.mid, 'weich und feucht'); A(S.stars(r.c.schnee) <= 3, 'weich ' + r.c.schnee);
 r = run(full, d => d >= y ? { t: 3 } : {}); A.equal(r.raw.zone.mid, 'nass und sulzig'); A(S.stars(r.c.schnee) <= 2, 'nass ' + r.c.schnee);
+// Tagelanges Tauwetter: 10–15 Punkte statt 0, Grenzwert greift weiter, schlimmer bleibt schlechter
+r = run(full, d => d >= y ? { t: 8 } : {}); A(r.c.schnee >= 10 && r.c.schnee <= 15 && has(r, 'schnee') && r.stars <= 2, 'Tauwetter ' + r.c.schnee);
+A(run(full, d => d >= '2026-12-24' ? { t: 8, p: .3 } : {}).c.schnee < r.c.schnee);
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');

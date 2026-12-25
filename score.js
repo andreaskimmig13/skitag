@@ -34,6 +34,9 @@
   // Regenanteil nach Feuchttemperatur: bis 0,3 °C Schnee, ab 1,3 °C Regen
   const rainShare = wb => clamp(wb - 0.3, 0, 1);
 
+  // Unter 20 Punkten sanft auslaufen (Richtung 10) statt bei 0 abschneiden: sehr nasse Gebiete bleiben vergleichbar
+  const softLow = v => v >= 20 ? v : 10 + 10 * Math.exp((v - 20) / 20);
+
   /* Schneezustand Stunde für Stunde auf einer Höhe.
      F lockerer Neuschnee (cm), W Nässe 0–1, I Vereisung 0–1, D Abnutzung 0–25 */
   function snowSeries(h, opt = {}) {
@@ -59,7 +62,7 @@
         else if (c === 'no_snow') D = 25;
       }
       const ice = I * Math.exp(-F / 8), dry = clamp(1 - Math.max(0, t) / 2, 0, 1);
-      out.push({ v: clamp(72 + 20 * (1 - Math.exp(-F / 7)) * dry * (1 - W) + (t < -3 ? 4 : 0) - 70 * W - 42 * ice - D, 0, 100),
+      out.push({ v: Math.min(100, softLow(72 + 20 * (1 - Math.exp(-F / 7)) * dry * (1 - W) + (t < -3 ? 4 : 0) - 70 * W - 42 * ice - D)),
         F, W, I: ice, D, snow, rain });
     }
     return out;
