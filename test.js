@@ -26,6 +26,9 @@ r = run(full); { const v = Object.values(r.c); A(r.rawTotal >= Math.min(...v) &&
 const q = f => run(full, f).c.schnee, y = '2026-12-27';
 const Q = { kalt: q(), pulver: q(d => d.startsWith(y) ? { p: 1 } : {}), warm: q(on({ t: 6 })), regenFrost: q(d => d.startsWith(y) ? { t: 4, p: 1 } : {}), tauwoche: q(d => d >= '2026-12-25' ? { t: 6, p: .3 } : {}) };
 A(Q.pulver > Q.kalt && Q.kalt > Q.warm && Q.warm > Q.tauwoche && Q.kalt > Q.regenFrost, JSON.stringify(Q));
+// Text passt zur Nässe: aufgeweicht = höchstens 3 Sterne, durchnässt = höchstens 2
+r = run(full, on({ t: 3 })); A.equal(r.raw.zone.mid, 'weich und feucht'); A(S.stars(r.c.schnee) <= 3, 'weich ' + r.c.schnee);
+r = run(full, d => d >= y ? { t: 3 } : {}); A.equal(r.raw.zone.mid, 'nass und sulzig'); A(S.stars(r.c.schnee) <= 2, 'nass ' + r.c.schnee);
 // Prognose der Öffnung
 const H = v => v.map((share, i) => ({ day: S.addDays('2026-12-24', i + 1 - v.length), share })), an = (v, f) => { const w = wx(f); return S.analyseOpening(H(v), { mid: w, top: w }); };
 let a = an([.86, .86, .86, .86, .42], d => d.startsWith('2026-12-24') ? { p: 1.2 } : {}); A.equal(a.cause, 'schneefall');

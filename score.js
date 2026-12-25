@@ -59,7 +59,7 @@
         else if (c === 'no_snow') D = 25;
       }
       const ice = I * Math.exp(-F / 8), dry = clamp(1 - Math.max(0, t) / 2, 0, 1);
-      out.push({ v: clamp(72 + 20 * (1 - Math.exp(-F / 7)) * dry * (1 - W) + (t < -3 ? 4 : 0) - 45 * W - 42 * ice - D, 0, 100),
+      out.push({ v: clamp(72 + 20 * (1 - Math.exp(-F / 7)) * dry * (1 - W) + (t < -3 ? 4 : 0) - 70 * W - 42 * ice - D, 0, 100),
         F, W, I: ice, D, snow, rain });
     }
     return out;
@@ -129,7 +129,7 @@
     let s = 0; raw.zone = {};
     for (const z in W) {
       const q = k => avg(idx.map(i => series[z][i][k])), v = q('v'); s += W[z] * v;
-      raw.zone[z] = q('W') > 0.3 ? 'nass und sulzig' : q('I') > 0.22 ? 'hart bis eisig' : q('F') >= 5 ? 'frisch verschneit' : 'griffig';
+      raw.zone[z] = q('W') > 0.6 ? 'nass und sulzig' : q('W') > 0.3 ? 'weich und feucht' : q('I') > 0.22 ? 'hart bis eisig' : q('F') >= 5 ? 'frisch verschneit' : 'griffig';
     }
     raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
