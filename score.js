@@ -3,7 +3,7 @@
   'use strict';
 
   const DEFAULTS = {
-    weights: { piste: 30, schnee: 30, wetter: 20, wind: 10 },
+    weights: { piste: 3, schnee: 3, wetter: 2, wind: 1 }, // Stufen: 0 egal, 1 etwas, 2 wichtig, 3 sehr wichtig
     skiFrom: 9, skiTo: 16,
     ko: {
       regen:   { on: true, mm: 1, stars: 1 },
@@ -13,6 +13,7 @@
       schnee:  { on: true, min: 20, stars: 2 },
       nebel:   { on: true, pct: 80, sight: 300, stars: 2 },
       trueb:   { on: true, max: 55, stars: 3 }, // Punkte bei Sicht & Wetter, einschließlich
+      sonne:   { on: true, h: 4, stars: 4 }, // unter so vielen Sonnenstunden zur Skizeit
       offen:   { on: true, stars: 3 } // kein Pistenstand bekannt
     }
   };
@@ -221,6 +222,9 @@
 
     // nur melden, wenn nicht schon ein strengerer Grenzwert greift
     if (K.trueb.on && c.wetter != null && pts(c.wetter) <= K.trueb.max && !ko.some(x => x.stars <= K.trueb.stars)) hit('trueb', `Trübes Wetter (${pts(c.wetter)} Punkte)`);
+
+    // wenig Sonne: nur melden, wenn die Wertung sonst höher wäre
+    if (K.sonne.on && c.wetter != null && Math.round(raw.sunH * 10) / 10 < K.sonne.h && rawTotal != null && stars(rawTotal) > K.sonne.stars && !ko.some(x => x.stars <= K.sonne.stars)) hit('sonne', `Nur ${fmt(raw.sunH)} h Sonne`);
 
     let points = rawTotal;
     if (points != null) ko.forEach(x => { points = Math.min(points, capPoints(x.stars)); });

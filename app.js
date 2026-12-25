@@ -14,6 +14,9 @@ function mergeCfg(saved) {
   const c = clone(S.DEFAULTS);
   if (!saved) return c;
   Object.assign(c.weights, saved.weights);
+  // frühere Regler (0 bis 100) auf Stufen 0 bis 3 umrechnen
+  const top = Math.max(...Object.values(c.weights));
+  if (top > 3) for (const k in c.weights) c.weights[k] = c.weights[k] > 0 ? Math.max(1, Math.round(c.weights[k] / top * 3)) : 0;
   for (const k of ['skiFrom', 'skiTo']) if (saved[k] != null) c[k] = saved[k];
   for (const k in c.ko) Object.assign(c.ko[k], saved.ko && saved.ko[k]);
   return c;
@@ -445,6 +448,15 @@ function saveEdit(key) {
     if (Object.keys(pr).length) f.price = pr; else delete f.price; } else st.favs.push({ key: 'x/' + Date.now(), ...o });
   saveFavs(); $('#dlg').close(); refresh();
 }
+const LEVELS = ['Egal', 'Etwas', 'Wichtig', 'Sehr wichtig'];
+function setLevel(k, v) {
+  const w = { ...st.cfg.weights, [k]: v }, sum = Object.values(w).reduce((a, b) => a + b, 0);
+  $('#wM').textContent = sum ? '' : 'Mindestens ein Kriterium muss zählen.';
+  if (!sum) return;
+  st.cfg.weights = w; store.set('cfg', st.cfg);
+  document.querySelectorAll('[data-lev]').forEach(b => b.setAttribute('aria-pressed', w[b.dataset.k] === +b.dataset.lev));
+  for (const x in CRIT) $('#w-' + x).textContent = Math.round(w[x] / sum * 100) + ' %';
+}
 function viewSet() {
   const c = st.cfg, sum = Object.values(c.weights).reduce((a, b) => a + b, 0);
   const num = (p, l, v, min, max, step = 1) => `<label>${l}<input type="number" inputmode="decimal" data-cfg="${p}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
@@ -454,7 +466,7 @@ function viewSet() {
   <h2>Startort für die Fahrzeit</h2><div class="card">${st.start ? `<div class="row"><div class="grow"><h3>${esc(st.start.name)}</h3><small>${esc(st.start.region)}</small></div><button data-act="startdel">Entfernen</button></div>`
     : `<label class="f"><span>Ort</span><input id="sO" type="search" autocomplete="off" placeholder="Nur der Ort, keine Straße"></label><button data-act="start">Ort suchen</button><p id="sM" class="mute" role="status"></p>${(st.hits || []).map((h, i) => `<button class="card" data-start="${i}"><h3>${esc(h.name)}</h3><small>${esc(h.region)}</small></button>`).join('')}`}
     <small>Der Ort bleibt auf diesem Gerät. Zur Berechnung geht nur seine ungefähre Lage an den Routendienst OSRM.</small></div>
-  <h2>Gewichtung</h2><div class="card">${Object.keys(CRIT).map(k => `<label class="f"><span>${CRIT[k]}<b id="w-${k}">${sum ? Math.round(c.weights[k] / sum * 100) : 0} %</b></span><input type="range" min="0" max="100" step="5" data-cfg="weights.${k}" value="${c.weights[k]}"></label>`).join('')}<small>Die Anteile werden automatisch auf 100 % umgerechnet. Ein schwacher Wert zieht die Gesamtwertung stark nach unten, gute Werte gleichen ihn nicht aus.</small></div>
+  <h2>Gewichtung</h2><div class="card">${Object.keys(CRIT).map(k => `<div class="lev" role="group" aria-label="${CRIT[k]}"><span>${CRIT[k]}<small id="w-${k}">${sum ? Math.round(c.weights[k] / sum * 100) : 0} %</small></span><div>${LEVELS.map((l, i) => `<button data-lev="${i}" data-k="${k}" aria-pressed="${c.weights[k] === i}">${l}</button>`).join('')}</div></div>`).join('')}<p id="wM" class="mute" role="status"></p><small>Die Prozente zeigen, wie stark ein Kriterium im Vergleich zählt. Ein schwacher Wert zieht die Gesamtwertung stark nach unten, gute Werte gleichen ihn nicht aus.</small></div>
   <h2>Grenzwerte</h2><p class="mute">Trifft einer zu, wird die Gesamtwertung begrenzt.</p>
   ${box('regen', 'Regen bis Pistenmitte', num('ko.regen.mm', 'Ab mm pro Skitag', c.ko.regen.mm, 0.1, 50, 0.1))}
   ${box('wind', 'Sturm am Berg', num('ko.wind.kmh', 'Böen ab km/h', c.ko.wind.kmh, 20, 200) + num('ko.wind.hours', 'Mindestens Stunden', c.ko.wind.hours, 1, 12))}
@@ -463,6 +475,7 @@ function viewSet() {
   ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
   ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
   ${box('trueb', 'Trübes Wetter', num('ko.trueb.max', 'Bis Punkte', c.ko.trueb.max, 1, 100))}
+  ${box('sonne', 'Wenig Sonne', num('ko.sonne.h', 'Unter Stunden', c.ko.sonne.h, 0.5, 12, 0.5))}
   ${box('offen', 'Pistenstand oder Schnee unbekannt', '')}
   <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}</div>
   <button data-act="reset">Standardwerte wiederherstellen</button>${credits()}`;
@@ -478,8 +491,6 @@ function setCfg(el) {
   o[path[0]] = v;
   if (st.cfg.skiTo <= st.cfg.skiFrom) { st.cfg.skiTo = st.cfg.skiFrom + 1; const t = $('[data-cfg=skiTo]'); if (t) t.value = st.cfg.skiTo; }
   store.set('cfg', st.cfg);
-  const sum = Object.values(st.cfg.weights).reduce((a, b) => a + b, 0);
-  for (const k in CRIT) { const b = $('#w-' + k); if (b) b.textContent = (sum ? Math.round(st.cfg.weights[k] / sum * 100) : 0) + ' %'; }
 }
 const credits = () => `<p class="mute">Daten: <a href="https://liftradar.eu" target="_blank" rel="noopener noreferrer">LiftRadar</a> (CC BY 4.0), <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0), Fahrzeit: <a href="https://project-osrm.org" target="_blank" rel="noopener noreferrer">OSRM</a>, Höhen: OpenSkiData, © OpenStreetMap-Mitwirkende (ODbL). Ohne Gewähr, vor der Abfahrt beim Skigebiet prüfen.</p>`;
 
@@ -490,6 +501,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab) go(d.tab);
   else if (d.go) { if ($('#dlg').open) $('#dlg').close(); go(d.go); }
+  else if (d.lev) setLevel(d.k, +d.lev);
   else if (d.day) { st.day = +d.day; render(); }
   else if (d.maxh) { st.maxH = +d.maxh; store.set('maxH', st.maxH); render(); $(`[data-maxh="${d.maxh}"]`)?.focus({ preventScroll: true }); }
   else if (d.tog) { st.open = st.open === d.tog ? null : d.tog; render(); [...document.querySelectorAll('[data-tog]')].find(x => x.dataset.tog === d.tog)?.focus({ preventScroll: true }); }

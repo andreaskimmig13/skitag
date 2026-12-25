@@ -105,3 +105,8 @@ a{color:var(--act)}
 .stars.blue{color:var(--good)}
 .stars.blue i{color:var(--off)}
 .tiles .wide{grid-column:1/-1}
+.lev{padding:8px 0}.lev+.lev{border-top:1px solid var(--line)}
+.lev>span{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;margin-bottom:6px}.lev small{font-weight:400}
+.lev>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.lev button{padding:4px 2px;font-size:13px;line-height:1.2}
+.lev button[aria-pressed=true]{background:var(--act);border-color:var(--act);color:var(--acttxt);font-weight:700}

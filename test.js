@@ -22,6 +22,9 @@ c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(full, null,
 // Trübes Wetter: ohne Sonne höchstens 3 Sterne
 r = run(full, on({ s: 0 })); A(r.c.wetter === 50 && r.stars === 3 && has(r, 'trueb'), JSON.stringify(r.c)); r = run(full, on({ s: 720 })); A(S.pts(r.c.wetter) === 60 && r.stars >= 4 && !has(r, 'trueb'));
 r = run(full, on({ v: 100, s: 0 })); A(has(r, 'nebel') && !has(r, 'trueb'));
+// Wenig Sonne: unter 4 h höchstens 4 Sterne, nur wenn es sonst mehr wären
+r = run(full, on({ s: 1980 })); A(has(r, 'sonne') && r.stars === 4 && S.pts(r.points) === 79, JSON.stringify([r.rawTotal, r.ko])); r = run(full, on({ s: 2100 })); A(!has(r, 'sonne') && r.stars === 5);
+A(Math.abs(S.total({ piste: 81, schnee: 81, wetter: 70, wind: 100 }, cfg.weights) - S.total({ piste: 81, schnee: 81, wetter: 70, wind: 100 }, { piste: 30, schnee: 30, wetter: 20, wind: 10 })) < 1e-9, 'Stufen = alte Gewichte');
 // Schwächster Wert bremst: nasser Schnee lässt sich nicht durch Sonne ausgleichen
 r = run(full, on({ t: 6 })); A(r.c.schnee < 40 && r.c.wetter > 90 && r.rawTotal < 60, 'nasser Schnee ' + r.rawTotal);
 r = run(full); { const v = Object.values(r.c); A(r.rawTotal >= Math.min(...v) && r.rawTotal <= Math.max(...v)); }
