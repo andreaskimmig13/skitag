@@ -10,6 +10,7 @@
       regen:   { on: true, mm: 1, stars: 1 },
       wind:    { on: true, kmh: 70, hours: 3, stars: 2 },
       betrieb: { on: true, pct: 25, km: 15, stars: 2 },
+      schnee:  { on: true, min: 20, stars: 2 },
       nebel:   { on: true, pct: 80, sight: 300, stars: 2 },
       offen:   { on: true, stars: 3 } // kein Pistenstand bekannt
     }
@@ -119,6 +120,7 @@
     if (K.wind.on && g.filter(v => v >= K.wind.kmh).length >= K.wind.hours) hit('wind', `Sturmböen bis ${Math.round(g[0])} km/h`);
     if (K.betrieb.on && c.piste != null && share * 100 < K.betrieb.pct && (km == null || km < K.betrieb.km))
       hit('betrieb', km != null ? `Nur ${fmt(km)} km offen` : `Nur ${Math.round(share * 100)} % offen`);
+    if (K.schnee.on && c.schnee < K.schnee.min) hit('schnee', 'Schlechter Schnee');
     raw.fogShare = vis.length ? vis.filter(v => v < K.nebel.sight).length / vis.length : 0;
     if (K.nebel.on && vis.length && raw.fogShare * 100 >= K.nebel.pct) hit('nebel', 'Fast ganztags Nebel');
     if (K.offen.on && resort.status !== 'closed' && c.piste == null) hit('offen', 'Pistenstand unbekannt');

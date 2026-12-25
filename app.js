@@ -262,6 +262,7 @@ function viewSet() {
   ${box('regen', 'Regen bis Pistenmitte', num('ko.regen.mm', 'Ab mm pro Skitag', c.ko.regen.mm, 0.1, 50, 0.1))}
   ${box('wind', 'Sturm am Berg', num('ko.wind.kmh', 'Böen ab km/h', c.ko.wind.kmh, 20, 200) + num('ko.wind.hours', 'Mindestens Stunden', c.ko.wind.hours, 1, 12))}
   ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100) + num('ko.betrieb.km', 'und unter km', c.ko.betrieb.km, 0, 300))}
+  ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
   ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
   ${box('offen', 'Pistenstand unbekannt', '')}
   <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}${num('fullKm', 'Volle Punkte ab km', c.fullKm, 1, 600)}</div>

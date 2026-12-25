@@ -14,8 +14,9 @@ r = run(big, on({ v: 100, s: 0 })); A.equal(r.ko[0].k, 'nebel'); A.equal(r.stars
 r = run({ status: 'open', openKm: 1.7, totalKm: 24 }); A.equal(r.ko[0].k, 'betrieb'); A.equal(r.stars, 2);
 r = run({ status: 'open', openKm: 40, totalKm: 200 }); A(!r.ko.length, '20 % von 200 km ist genug');
 r = run({ status: 'unknown' }); A.equal(r.stars, 3); A.equal(r.c.piste, null);
+r = run(big, d => d < D ? { t: 6, p: 1 } : {}); A(r.c.schnee < 20 && r.stars === 2 && r.ko.some(k => k.k === 'schnee'), 'schlechter Schnee');
 r = run({ status: 'closed' }); A(r.closed && r.stars === 0);
-const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.stars = 3; c.ko.regen.mm = 20; r = run(big, on({ t: 4, p: 1 }), c); A(!r.ko.length, 'Grenzwert einstellbar');
+const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.stars = 3; c.ko.regen.mm = 20; r = run(big, on({ t: 4, p: 1 }), c); A(!r.ko.some(k => k.k === 'regen'), 'Grenzwert einstellbar');
 const cold = run(big).c.schnee, pow = run(big, d => d.startsWith('2026-12-26') ? { p: 1.5 } : {}).c.schnee, icy = run(big, d => d.startsWith('2026-12-25') ? { t: 5, p: 1 } : {}).c.schnee;
 A(pow > cold && cold > icy, `Pulver ${pow} > kalt ${cold} > vereist ${icy}`);
 c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(big, null, c).stars, 0);
