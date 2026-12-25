@@ -424,6 +424,7 @@ function viewSet() {
   ${box('betrieb', 'Wenig Pisten offen', num('ko.betrieb.pct', 'Unter Prozent', c.ko.betrieb.pct, 0, 100))}
   ${box('schnee', 'Schlechter Schnee', num('ko.schnee.min', 'Unter Punkten', c.ko.schnee.min, 1, 100))}
   ${box('nebel', 'Nebel', num('ko.nebel.sight', 'Sicht unter m', c.ko.nebel.sight, 50, 5000, 50) + num('ko.nebel.pct', 'Ab Prozent des Tages', c.ko.nebel.pct, 10, 100))}
+  ${box('trueb', 'Trübes Wetter', num('ko.trueb.max', 'Bis Punkte', c.ko.trueb.max, 1, 100))}
   ${box('offen', 'Pistenstand oder Schnee unbekannt', '')}
   <h2>Skitag</h2><div class="card two">${num('skiFrom', 'Von (Uhr)', c.skiFrom, 6, 14)}${num('skiTo', 'Bis (Uhr)', c.skiTo, 10, 22)}</div>
   <button data-act="reset">Standardwerte wiederherstellen</button>${credits()}`;

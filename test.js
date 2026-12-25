@@ -19,6 +19,9 @@ r = run({ status: 'unknown' }); A.equal(r.stars, 3);
 A(run({ status: 'closed' }).closed);
 const c = JSON.parse(JSON.stringify(cfg)); c.ko.regen.mm = 20; A(!has(run(full, on({ t: 4, p: 1 }), c), 'regen'));
 c.weights = { piste: 0, schnee: 0, wetter: 0, wind: 0 }; A.equal(run(full, null, c).stars, 0);
+// Trübes Wetter: ohne Sonne höchstens 3 Sterne
+r = run(full, on({ s: 0 })); A(r.c.wetter === 50 && r.stars === 3 && has(r, 'trueb'), JSON.stringify(r.c)); r = run(full, on({ s: 720 })); A(S.pts(r.c.wetter) === 60 && r.stars >= 4 && !has(r, 'trueb'));
+r = run(full, on({ v: 100, s: 0 })); A(has(r, 'nebel') && !has(r, 'trueb'));
 // Schwächster Wert bremst: nasser Schnee lässt sich nicht durch Sonne ausgleichen
 r = run(full, on({ t: 6 })); A(r.c.schnee < 40 && r.c.wetter > 90 && r.rawTotal < 60, 'nasser Schnee ' + r.rawTotal);
 r = run(full); { const v = Object.values(r.c); A(r.rawTotal >= Math.min(...v) && r.rawTotal <= Math.max(...v)); }

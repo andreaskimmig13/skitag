@@ -12,6 +12,7 @@
       betrieb: { on: true, pct: 25, stars: 2 },
       schnee:  { on: true, min: 20, stars: 2 },
       nebel:   { on: true, pct: 80, sight: 300, stars: 2 },
+      trueb:   { on: true, max: 55, stars: 3 }, // Punkte bei Sicht & Wetter, einschließlich
       offen:   { on: true, stars: 3 } // kein Pistenstand bekannt
     }
   };
@@ -217,6 +218,9 @@
     if (K.nebel.on && vis.length && raw.fogShare * 100 >= K.nebel.pct) hit('nebel', 'Fast ganztags Nebel');
     if (K.offen.on && rs.status !== 'closed' && c.piste == null) hit('offen', 'Pistenstand unbekannt');
     if (K.offen.on && c.schnee == null) hit('offen', 'Schnee nicht bewertbar');
+
+    // nur melden, wenn nicht schon ein strengerer Grenzwert greift
+    if (K.trueb.on && c.wetter != null && pts(c.wetter) <= K.trueb.max && !ko.some(x => x.stars <= K.trueb.stars)) hit('trueb', `Trübes Wetter (${pts(c.wetter)} Punkte)`);
 
     let points = rawTotal;
     if (points != null) ko.forEach(x => { points = Math.min(points, capPoints(x.stars)); });
