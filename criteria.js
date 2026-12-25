@@ -32,7 +32,7 @@
   function view(cfg, starHtml) {
     const w = cfg.weights, sum = Object.values(w).reduce((a, b) => a + b, 0), pc = k => (sum ? Math.round(w[k] / sum * 100) : 0) + ' %';
     const st = n => n + (n === 1 ? ' Stern' : ' Sterne'), K = cfg.ko;
-    const line = (t, n, p) => `<li><span>${t}</span><span class="r">${p == null ? '' : `<b>${Math.round(p)}</b> `}${starHtml(n)}</span></li>`;
+    const line = (t, n, p) => `<li><span>${t}</span><span class="r">${p == null ? '' : `<b>${S.pts(p)}</b> `}${starHtml(n)}</span></li>`;
     const ex = (t, p) => line(t, S.stars(p), p);
     const ko = (k, t) => `<li><span>${t}</span><span class="r">${K[k].on ? 'höchstens ' + st(K[k].stars) : 'ausgeschaltet'}</span></li>`;
     const tot = (t, p, s, we, wi) => ex(t, S.total({ piste: p, schnee: s, wetter: we, wind: wi }, w) ?? 0);

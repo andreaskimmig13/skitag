@@ -18,7 +18,8 @@
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  const stars = p => p == null ? 0 : clamp(Math.floor(p / 20) + 1, 1, 5);
+  const pts = p => Math.floor(p + 1e-9); // Punkte abrunden, damit Anzeige und Sterne zusammenpassen
+  const stars = p => p == null ? 0 : clamp(Math.floor(pts(p) / 20) + 1, 1, 5);
   const capPoints = s => s * 20 - 1;
   const fmt = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
   const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -200,7 +201,7 @@
     const orkan = K.orkan.on && g.filter(v => v >= K.orkan.kmh).length >= K.wind.hours;
     if (orkan) hit('orkan', `Schwerer Sturm bis ${Math.round(g[0])} km/h`);
     else if (K.wind.on && g.filter(v => v >= K.wind.kmh).length >= K.wind.hours) hit('wind', `Sturmböen bis ${Math.round(g[0])} km/h`);
-    if (K.betrieb.on && raw.share != null && raw.share * 100 < K.betrieb.pct) hit('betrieb', `Nur ${Math.round(raw.share * 100)} % der Pisten offen`);
+    if (K.betrieb.on && raw.share != null && raw.share * 100 < K.betrieb.pct) hit('betrieb', `Nur ${pts(raw.share * 100)} % der Pisten offen`);
     if (K.schnee.on && c.schnee != null && c.schnee < K.schnee.min) hit('schnee', 'Schlechter Schnee');
     raw.fogShare = vis.length ? vis.filter(v => v < K.nebel.sight).length / vis.length : 0;
     if (K.nebel.on && vis.length && raw.fogShare * 100 >= K.nebel.pct) hit('nebel', 'Fast ganztags Nebel');
@@ -216,9 +217,9 @@
   // Geschlossene ans Ende, dann Punkte, bei Gleichstand der Wert ohne Grenzwert
   function rank(list) {
     return [...list].sort((a, b) => (!a.r - !b.r) || (a.r && b.r
-      ? (a.r.closed - b.r.closed) || (Math.round(b.r.points) - Math.round(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
+      ? (a.r.closed - b.r.closed) || (pts(b.r.points) - pts(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, total, snowSeries, scoreDay, analyseOpening, forecastShare, rank, stars, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, total, snowSeries, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

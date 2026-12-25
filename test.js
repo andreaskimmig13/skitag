@@ -76,6 +76,8 @@ A(!/undefined|NaN/.test(Kr.view(cfg, n => '*'.repeat(n))));
 { const o = { cur: .01, best: .92, day: '2026-12-25', drop: true, cause: 'sturm', rise: 0 }, f = (n, aval) => S.forecastShare({ ...o, aval }, S.addDays(o.day, n), 20);
   A(f(1, 2) > .6 && f(1, 4) < .4 && Math.abs(f(2, 4) - f(1, 2)) < .02 && f(5, 4) > .9);
   const z = d => run({ status: 'open', share: .01, totalKm: 100, opening: o }, null, cfg, d).raw.unsure; A(z('2026-12-26') && !z('2026-12-25') && !run(full).raw.unsure); }
+// Angezeigte Punkte passen immer zu den Sternen
+for (let p = 0; p <= 100; p += 0.1) A.equal(S.stars(p), Math.min(5, Math.floor(S.pts(p) / 20) + 1)); A.equal(S.pts(0.29 * 100), 29);
 // Skipasspreise
 const P = require('./prices.js'), pr = (key, name, d, price) => { const x = P.price({ key, name, price }, d); return [x.a, x.k9, x.k6]; };
 A.deepEqual(pr('at/x', 'Sölden', '2026-12-26'), [86.5, 47.5, 2]); A.deepEqual(pr('at/x', 'Sölden', '2027-01-07'), [84.5, 46.5, 2]);
