@@ -29,7 +29,7 @@ const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt'
 
 const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
   reports: store.get('reports', {}), wx: (w => w && w.v === 2 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
-  start: store.get('start', null), drive: store.get('drive', null), hits: null };
+  maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null };
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
@@ -232,22 +232,28 @@ function render() {
 }
 function viewRank() {
   if (!st.favs.length) return `<h1>Wohin zum Skifahren?</h1><p>Wähle deine Skigebiete. Danach siehst du hier für heute und die nächsten 7 Tage, wo es sich lohnt.</p>${quick()}<button class="pri" data-go="fav">Skigebiet suchen</button>`;
-  const ev = st.favs.map(evaluate);
+  // Filter Anfahrt: gilt für Liste, Bergkette und Empfehlung; Gebiete ohne bekannte Fahrzeit bleiben sichtbar
+  const mins = f => st.start && st.drive?.to[f.key] ? Math.round(st.drive.to[f.key].min / 5) * 5 : null;
+  const hasTimes = st.favs.some(f => mins(f) != null), lim = hasTimes ? st.maxH : 0;
+  const near = st.favs.filter(f => !lim || mins(f) == null || mins(f) <= lim * 60), away = st.favs.length - near.length;
+  const ev = near.map(evaluate);
   const best = days.map((_, i) => { const v = ev.map(e => e.days[i]).filter(r => r && !r.closed).map(r => r.points); return v.length ? Math.max(...v) : null; });
   const list = S.rank(ev.map(e => ({ ...e, r: e.days[st.day] })));
   const top = list[0]?.r && !list[0].r.closed ? list[0] : null;
-  const head = !st.wx ? (st.busy ? 'Daten werden geladen …' : 'Noch keine Daten') : !top ? 'Alle Favoriten geschlossen'
+  const head = !st.wx ? (st.busy ? 'Daten werden geladen …' : 'Noch keine Daten') : !near.length ? 'Kein Gebiet in Reichweite' : !top ? 'Alle Favoriten geschlossen'
     : top.r.stars >= 4 ? `${esc(nick(top.f.name))} ${top.r.raw.unsure ? 'könnte sich lohnen' : 'lohnt sich'}` : top.r.stars === 3 ? `${esc(nick(top.f.name))} ist in Ordnung` : 'Lohnt sich eher nicht';
   const bi = best.reduce((b, v, i) => i > 0 && v != null && (b < 0 || S.pts(v) > S.pts(best[b])) ? i : b, -1);
   const label = (d, i) => `${wd(d, { weekday: 'long', day: 'numeric', month: 'long' })}, bester Wert ${best[i] == null ? 'keiner' : S.stars(best[i]) + (S.stars(best[i]) === 1 ? ' Stern' : ' Sterne')}`;
   return `<header class="hero">${peaks(best, st.day, !top || (top.r.c.wetter ?? 100) >= 55)}
     <div class="sky"><div class="top"><b>${wd(days[st.day], { weekday: 'long', day: 'numeric', month: 'long' })}</b><button class="round ${st.busy ? 'busy' : ''}" data-act="reload" aria-label="${st.busy ? 'Lädt' : 'Aktualisieren'}" ${st.busy ? 'disabled' : ''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg></button></div>
-    <h1>${head}</h1><p>${trust(st.day, top?.r.raw.unsure)}</p></div>
+    <h1>${head}</h1><p>${near.length ? trust(st.day, top?.r.raw.unsure) : 'Erhöhe unten die Anfahrt.'}</p></div>
     <div class="days">${days.map((d, i) => `<button data-day="${i}" aria-pressed="${i === st.day}" aria-label="${label(d, i)}"><b>${i ? wd(d, { weekday: 'short' }) : 'Heute'}</b><span>${best[i] == null ? '–' : S.stars(best[i]) + ' ★'}</span></button>`).join('')}</div></header>
   ${st.err.map(e => `<p class="msg">${esc(e)}</p>`).join('')}
   ${bi >= 0 ? `<p class="mute">Bester Tag ab morgen: ${wd(days[bi], { weekday: 'long' })}</p>` : ''}
   ${st.start ? '' : '<p class="msg">Für die Fahrzeit fehlt noch dein Startort. <button class="txt" data-go="set">Startort eintragen</button></p>'}
+  ${hasTimes ? `<div class="filter" role="group" aria-label="Anfahrt höchstens"><span>Anfahrt bis</span>${[2, 3, 4, 5, 0].map(h => `<button data-maxh="${h}" aria-pressed="${h === lim}">${h ? h + ' h' : 'Alle'}</button>`).join('')}</div>` : ''}
   ${list.map(card).join('')}
+  ${away ? `<p class="mute">${away} ${away === 1 ? 'Gebiet' : 'Gebiete'} mit mehr als ${lim} h Anfahrt ausgeblendet.</p>` : ''}
   <p class="mute">Offene Pisten sind eine Prognose aus letzter Meldung, Verlauf und Wetter.${st.wx ? ` Wetter von ${when(st.wx.at)}.` : ''}</p>${credits()}`;
 }
 const nick = n => n.length > 20 ? n.split(' ')[0] : n; // lange Namen in der Überschrift kürzen
@@ -255,8 +261,7 @@ const nick = n => n.length > 20 ? n.split(' ')[0] : n; // lange Namen in der Üb
 function card({ f, r, rs, days: all }) {
   if (!r) return `<div class="card pad"><h3>${esc(f.name)}</h3><small>${st.busy ? 'Wird geladen …' : 'Keine Wetterdaten'}</small></div>`;
   const open = st.open === f.key;
-  return `<div class="card res"><button class="sum" data-tog="${esc(f.key)}" aria-expanded="${open}"><span class="score ${r.closed ? 'c' : r.stars >= 4 ? 'a' : r.stars === 3 ? 'b' : 'c'}">${r.closed ? '–' : S.pts(r.points)}</span>
-    <span class="grow"><span class="name"><h3>${esc(f.name)}</h3>${r.closed ? '' : starHtml(r.stars)}</span><small>${esc(Notes.short(r, rs))}</small></span></button>${open ? cardBody(f, r, rs, all[0]) : ''}</div>`;
+  return `<div class="card res"><button class="sum" data-tog="${esc(f.key)}" aria-expanded="${open}"><span class="name"><h3>${esc(f.name)}</h3>${r.closed ? '' : `<span class="rate">${starHtml(r.stars)}<small>${S.pts(r.points)}</small></span>`}</span><small>${esc(Notes.short(r, rs))}</small></button>${open ? cardBody(f, r, rs, all[0]) : ''}</div>`;
 }
 function cardBody(f, r, rs, t) {
   const p = P.price(f, days[st.day]), dt = driveText(f), m = dt && dt.match(/^(.*) \((.*)\)$/);
@@ -415,6 +420,7 @@ document.addEventListener('click', async ev => {
   if (d.tab) go(d.tab);
   else if (d.go) { if ($('#dlg').open) $('#dlg').close(); go(d.go); }
   else if (d.day) { st.day = +d.day; render(); }
+  else if (d.maxh) { st.maxH = +d.maxh; store.set('maxH', st.maxH); render(); $(`[data-maxh="${d.maxh}"]`)?.focus({ preventScroll: true }); }
   else if (d.tog) { st.open = st.open === d.tog ? null : d.tog; render(); [...document.querySelectorAll('[data-tog]')].find(x => x.dataset.tog === d.tog)?.focus({ preventScroll: true }); }
   else if (d.open) openDetail(d.open);
   else if (d.add) { b.disabled = true; b.textContent = 'Wird hinzugefügt …'; addFav(d.add); }

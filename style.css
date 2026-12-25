@@ -22,7 +22,7 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 /* Kopf mit Bergkette = Wochenvorschau */
 .hero{position:relative;margin:calc(-14px - env(safe-area-inset-top)) -14px 16px;background:var(--sky);color:#fff;padding-top:env(safe-area-inset-top)}
 .hero>svg{position:absolute;left:0;bottom:66px;width:100%;height:290px}
-.sky{position:relative;height:288px;padding:16px 20px 0}
+.sky{position:relative;height:308px;padding:16px 20px 0}
 .sky .top{align-items:center;font-size:14px}
 .sky h1{font-size:29px;line-height:1.1;font-weight:800;max-width:300px;margin-top:4px;text-wrap:balance}
 .sky p{font-size:14px;margin:6px 0 0}
@@ -33,14 +33,18 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 .days{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--ridge);padding:2px 0 12px}
 .days button{border:0;background:none;color:#fff;border-radius:12px;min-height:52px;margin:0 2px;padding:6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.2}
 .days button[aria-pressed=true]{background:var(--hot);color:#0a2145}
-.card.res{padding:0;border:0;border-radius:20px;box-shadow:0 2px 10px rgba(10,33,69,.08)}
-.sum{width:100%;border:0;background:none;padding:14px;display:flex;align-items:center;gap:14px;text-align:left;border-radius:20px}
-.score{flex:none;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
-.score.a{background:var(--good);color:#fff}.score.b{background:var(--mid);color:#0a2145}.score.c{background:var(--low);color:var(--ink)}
-.name{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.name .stars{font-size:14px;letter-spacing:0}
-.sum small{display:block;font-size:13px;line-height:1.4;margin-top:2px}
-.body{padding:0 16px 16px;display:flex;flex-direction:column;gap:14px}
+.card.res{padding:0;border:0;border-radius:14px;margin:6px 0;box-shadow:0 1px 6px rgba(10,33,69,.08)}
+.sum{width:100%;border:0;background:none;padding:9px 14px 10px;display:block;text-align:left;border-radius:14px}
+.name{display:flex;justify-content:space-between;align-items:center;gap:8px;line-height:1.25}
+.rate{display:flex;align-items:baseline;gap:7px;flex:none}
+.rate .stars{font-size:19px;letter-spacing:0;line-height:1.2}
+.sum .rate small{margin:0;min-width:20px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.sum small{display:block;font-size:13px;line-height:1.35;margin-top:1px}
+.filter{display:flex;align-items:center;gap:6px;margin:10px 0;font-size:13px}
+.filter span{flex:1;color:var(--mute);white-space:nowrap}
+.filter button{min-height:40px;min-width:42px;padding:6px 8px;border-radius:20px;font-size:13px}
+.filter button[aria-pressed=true]{background:var(--act);border-color:var(--act);color:var(--acttxt);font-weight:700}
+.body{padding:4px 14px 14px;display:flex;flex-direction:column;gap:14px}
 .body p{margin:0;font-size:14px;line-height:1.55}.body .ko{margin:0}
 .vals{display:grid;gap:10px;font-size:13px}
 .vals div{display:grid;grid-template-columns:62px 1fr 30px;align-items:center;gap:10px}
