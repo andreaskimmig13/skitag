@@ -1,6 +1,5 @@
 @font-face{font-family:Sora;src:url(sora.woff2) format("woff2");font-weight:100 800;font-display:swap}
-:root{color-scheme:light dark;--bg:#eef4fb;--card:#fff;--ink:#0a2145;--mute:#4a5e7d;--line:#d5e0ee;--ridge:#0a2145;--ridge2:#1667e8;--sun:#d95f00;--off:#c3d0e0;--bad:#a8261c;--badbg:#fde9e4;--act:#0b4bc4;--acttxt:#fff;--sky:#1667e8;--far:#6fa6f5;--near:#2f5fb8;--sunny:#ffb02e;--cloud:#cfe0fb;--hot:#ff7a1f;--good:#1667e8;--mid:#ffb02e;--low:#e3eaf3;--weak:#e2552b;--track:#e1eaf5}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1424;--card:#16233b;--ink:#eef4ff;--mute:#a9b9d3;--line:#2a3b5a;--ridge:#060d1b;--ridge2:#4d8df5;--sun:#ffb02e;--off:#435372;--bad:#ffb4a6;--badbg:#472420;--act:#7fb0ff;--acttxt:#0a1730;--sky:#0f3f9c;--far:#2f64c4;--near:#1b3f84;--cloud:#7f9fd6;--good:#2f74ea;--low:#2a3a57;--weak:#f0714a;--track:#2a3a57}}
+:root{color-scheme:only light;--bg:#f6faff;--card:#fff;--ink:#0a2145;--mute:#4a5e7d;--line:#d5e0ee;--ridge:#4f8fe0;--ridge2:#1667e8;--sun:#d95f00;--off:#c3d0e0;--bad:#a8261c;--badbg:#fde9e4;--act:#0b4bc4;--acttxt:#fff;--sky:#c3e0ff;--far:#a3caf6;--near:#7fb1ee;--sunny:#ffb02e;--cloud:#fff;--hot:#ff7a1f;--good:#1667e8;--mid:#ffb02e;--low:#e3eaf3;--weak:#e2552b;--track:#e1eaf5}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Sora,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:640px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom))}
@@ -20,18 +19,18 @@ input[type=range]{padding:0;accent-color:var(--act);border:0;background:none}
 input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--act);flex:none}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 /* Kopf mit Bergkette = Wochenvorschau */
-.hero{position:relative;margin:calc(-14px - env(safe-area-inset-top)) -14px 16px;background:var(--sky);color:#fff;padding-top:env(safe-area-inset-top)}
+.hero{position:relative;margin:calc(-14px - env(safe-area-inset-top)) -14px 16px;background:linear-gradient(#b5d8ff,#e3f1ff);color:var(--ink);padding-top:env(safe-area-inset-top)}
 .hero>svg{position:absolute;left:0;bottom:66px;width:100%;height:290px}
 .sky{position:relative;height:308px;padding:16px 20px 0}
 .sky .top{align-items:center;font-size:14px}
 .sky h1{font-size:29px;line-height:1.1;font-weight:800;max-width:300px;margin-top:4px;text-wrap:balance}
 .sky p{font-size:14px;margin:6px 0 0}
-.round{width:44px;height:44px;border-radius:50%;border:0;background:var(--ridge);color:#fff;padding:0;display:grid;place-items:center;flex:none}
+.round{width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);padding:0;display:grid;place-items:center;flex:none}
 .round:disabled{opacity:1}
 @media(prefers-reduced-motion:no-preference){.busy svg{animation:turn 1s linear infinite}}
 @keyframes turn{to{transform:rotate(360deg)}}
-.days{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--ridge);padding:2px 0 12px}
-.days button{border:0;background:none;color:#fff;border-radius:12px;min-height:52px;margin:0 2px;padding:6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.2}
+.days{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--card);border-bottom:1px solid var(--line);padding:8px 0}
+.days button{border:0;background:none;color:var(--ink);border-radius:12px;min-height:52px;margin:0 2px;padding:6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;line-height:1.2}
 .days button[aria-pressed=true]{background:var(--hot);color:#0a2145}
 .card.res{padding:0;border:0;border-radius:14px;margin:6px 0;box-shadow:0 1px 6px rgba(10,33,69,.08)}
 .sum{width:100%;border:0;background:none;padding:9px 14px 10px;display:block;text-align:left;border-radius:14px}
@@ -73,7 +72,7 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--a
 .mini button.on{border:2px solid var(--act)}
 .mini b{display:block;font-size:17px}
 dialog{border:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;background:var(--card);color:var(--ink);max-height:90dvh;overflow:auto}
-dialog::backdrop{background:rgba(5,18,28,.55)}
+dialog::backdrop{background:rgba(40,75,120,.35)}
 nav{position:fixed;inset:auto 0 0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 8px calc(4px + env(safe-area-inset-bottom));justify-content:center}
 nav button{flex:1;max-width:210px;border:0;background:none;color:var(--mute);min-height:52px}
 nav button[aria-current=page]{color:var(--act);font-weight:700;box-shadow:inset 0 3px var(--act);border-radius:0}

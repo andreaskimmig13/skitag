@@ -240,7 +240,7 @@ function peaks(best, day, sunny) {
     ${sunny ? '<circle cx="322" cy="128" r="32" fill="var(--sunny)"/>' : '<path d="M268 142a18 18 0 0 1 4-35 27 27 0 0 1 51-5 21 21 0 0 1 9 40Z" fill="var(--cloud)"/>'}
     <path d="M0 236L46 192L82 224L140 166L190 220L236 176L290 226L338 184L390 228V290H0Z" fill="var(--far)"/><path d="M0 274L38 246L78 268L130 218L170 260L214 222L262 268L306 228L350 262L390 242V290H0Z" fill="var(--near)"/>
     <path d="${d}V290H0Z" fill="var(--ridge)"/><path d="${caps}" fill="#fff"/>
-    <path d="M${f(fx)} ${f(fy + 2)}v-32" stroke="#fff" stroke-width="2.5"/><path d="M${f(fx + 1)} ${f(fy - 30)}l${day > n - 2 ? -23 : 22} 8l${day > n - 2 ? 23 : -22} 8Z" fill="var(--hot)"/></svg>`;
+    <path d="M${f(fx)} ${f(fy + 2)}v-32" stroke="var(--ink)" stroke-width="2.5"/><path d="M${f(fx + 1)} ${f(fy - 30)}l${day > n - 2 ? -23 : 22} 8l${day > n - 2 ? 23 : -22} 8Z" fill="var(--hot)"/></svg>`;
 }
 
 /* ---------- Ansichten ---------- */
