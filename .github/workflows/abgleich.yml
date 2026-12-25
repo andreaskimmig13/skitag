@@ -1,0 +1,29 @@
+name: Täglicher Schnee-Abgleich
+on:
+  schedule:
+    - cron: '23 9 * 11,12,1-4 *' # täglich gegen 10:30 Uhr, November bis April
+  workflow_dispatch:
+  push:
+    paths: ['abgleich/abgleich.js', '.github/workflows/abgleich.yml']
+permissions:
+  contents: write
+concurrency: abgleich
+jobs:
+  abgleich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node abgleich/abgleich.js
+      - name: Ergebnis speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add abgleich/daten.csv
+          git diff --cached --quiet && exit 0
+          git commit -m "Schnee-Abgleich $(date +%F)"
+          git pull --rebase
+          git push
