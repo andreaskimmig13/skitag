@@ -392,6 +392,11 @@ function blueDetail(f) {
   return `<h2>Blaue Pisten</h2>${b ? `<div class="row">${b.stars}<span>${b.text}</span></div>` : ''}
   <p class="mute">${b ? `${b.width ? `Blaue Pisten sind ${b.width}, gemessen an den Flächen in OpenStreetMap.` : 'Die Breite der Pisten ist nicht bekannt.'} Skirouten sind nicht mitgezählt. Kinderland, Skischule und Übungslifte sind nicht berücksichtigt.` : 'Für dieses Gebiet ist nicht bekannt, welche Pisten blau sind.'} Nur zur Information, zählt nicht zur Bewertung.</p>`;
 }
+// Offizieller Pistenplan, falls hinterlegt (prices.js), sonst eine Suche
+function planLink(f) {
+  const [url, text] = P.find(f)?.plan || ['https://www.google.com/search?q=' + encodeURIComponent(f.name + ' Pistenplan PDF'), 'Pistenplan suchen'];
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+}
 function openDetail(key, keep) {
   const f = st.favs.find(x => x.key === key); if (!f) return;
   const e = evaluate(f), r = e.days[st.day], rep = st.reports[key]; if (!r) return;
@@ -411,7 +416,7 @@ function openDetail(key, keep) {
   <h2>Pistenstand selbst eintragen</h2><p class="mute">Gilt 48 Stunden und ersetzt die Meldung.</p>
   <div class="two"><label>Betrieb<select id="mS"><option value="open">Geöffnet</option><option value="closed">Geschlossen</option></select></label><label>Offene km<input id="mK" type="number" inputmode="decimal" min="0" step="0.1" value="${f.manual?.openKm ?? ''}"></label></div>
   <div class="chips"><button class="pri" data-man="${esc(key)}">Pistenstand speichern</button>${f.manual ? `<button data-manx="${esc(key)}">Eintrag löschen</button>` : ''}</div>
-  <div class="links">${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer">Website des Gebiets</a>` : ''}<a href="https://www.google.com/search?q=${encodeURIComponent(f.name + ' Skigebiet Webcam')}" target="_blank" rel="noopener noreferrer">Webcams suchen</a></div>
+  <div class="links">${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer">Website des Gebiets</a>` : ''}${planLink(f)}<a href="https://www.google.com/search?q=${encodeURIComponent(f.name + ' Skigebiet Webcam')}" target="_blank" rel="noopener noreferrer">Webcams suchen</a></div>
   ${rep?.src?.length ? `<p class="mute">Quellen: ${[...rep.src, st.depths?.data[key]?.url || ''].filter(u => /^https?:/.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(new URL(u).hostname)}</a>`).join(', ')}</p>` : ''}`;
   if (f.manual) $('#mS').value = f.manual.status;
   if (!$('#dlg').open) $('#dlg').showModal();

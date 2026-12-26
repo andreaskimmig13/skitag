@@ -105,6 +105,8 @@ A.deepEqual(pr('at/x', 'Silvretta Montafon', '2027-02-07'), [71, 41, 41]); A(P.p
 A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 42.5]); A.equal(P.price({ key: 'fr/x', name: 'La Bresse' }, '2026-12-27').known, false);
 A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2026-12-26'), [89, 29, 29]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-01-01'), [71, 23, 23]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-02-01'), [67, 22, 22]);
 { const x = P.price({ key: 'ch/x', name: 'Arosa Lenzerheide' }, '2027-01-09'); A(x.ab && x.a === 35 && x.checked === '26.12.2026'); A.equal(P.price({ key: 'ch/x', name: 'Laax' }, '2026-12-27').checked, '25.12.2026'); }
+// Pistenpläne: Adresse und Beschriftung
+for (const n of ['Sölden', 'Damüls', 'Silvretta Montafon']) A(/^https:/.test(P.find({ key: 'at/x', name: n }).plan[0])); A.match(P.find({ key: 'ch/x', name: 'Laax' }).plan[1], /2023\/24/);
 // Wettervorhersage in den Details
 { const Fc = require('./forecast.js'), v = Array(22 * 24).fill(0), put = (n, cm) => { v[n * 24 + 12] = cm; }; put(13, 5); put(14, 18); put(17, 4); v[16 * 24 + 22] = 6;
   const x = { start: '2026-12-11', v }, l = d => Fc.lastSnow(x, d, 16);
