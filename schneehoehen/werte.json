@@ -2,28 +2,28 @@
  "at/damuels-mellau-faschina": {
   "berg": 100,
   "tal": 60,
-  "stand": "2026-12-26T13:37:00.000Z",
+  "stand": "2026-12-26T16:01:00.000Z",
   "quelle": "Bregenzerwald Tourismus",
   "url": "https://www.bregenzerwald.at/berichte/schneebericht/"
  },
  "at/silvretta-montafon": {
   "berg": 120,
   "tal": 5,
-  "stand": "2026-12-26T13:15:00.000Z",
+  "stand": "2026-12-26T18:30:00.000Z",
   "quelle": "Silvretta Montafon",
   "url": "https://www.silvretta-montafon.at/de/schneebericht"
  },
  "ch/adelboden": {
   "berg": 72,
   "tal": 0,
-  "stand": "2026-12-26T12:42:00.000Z",
+  "stand": "2026-12-26T16:42:00.000Z",
   "quelle": "Schweiz Tourismus",
   "url": "https://snow.myswitzerland.com/schneebericht/adelboden-102/"
  },
  "ch/meiringen-hasliberg": {
   "berg": 108,
   "tal": 0,
-  "stand": "2026-12-26T05:26:00.000Z",
+  "stand": "2026-12-26T15:49:00.000Z",
   "quelle": "Schweiz Tourismus",
   "url": "https://snow.myswitzerland.com/schneebericht/meiringen-hasliberg-225/"
  }
