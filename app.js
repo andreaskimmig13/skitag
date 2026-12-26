@@ -323,8 +323,9 @@ function facts(f, r, rs) {
   const x = st.fx?.data[f.key]?.t, t = x ? Forecast.mean(x, days[st.day], st.cfg.skiFrom, st.cfg.skiTo) : null;
   const far = sunRange(f, r, days[st.day]); // Wettermodelle uneinig
   const sun = r.c.wetter == null ? '–' : Math.round(r.raw.sunH), v = rs.valleyCm ?? '–', b = rs.depthCm ?? '–', deg = t == null ? '–' : String(Math.round(t) || 0).replace('-', '−');
-  return `<span class="facts"><span role="img" aria-label="${sun} Stunden Sonne${far ? ', unsicher' : ''}">${icon('sun')}${sun} h${far ? ' ?' : ''}</span><span role="img" aria-label="Schneehöhe Tal ${v}, Berg ${b} Zentimeter">${icon('snow')}${v}/${b} cm</span><span>${deg} °C auf 2.000 m</span></span>`;
+  return `<span class="facts"><span role="img" class="alt" aria-label="Skigebiet von ${f.bottom} bis ${f.top} Meter${f.guess ? ', geschätzt' : ''}">${alt(f)}</span><span role="img" aria-label="${sun} Stunden Sonne${far ? ', unsicher' : ''}">${icon('sun')}${sun} h${far ? ' ?' : ''}</span><span role="img" aria-label="Schneehöhe Tal ${v}, Berg ${b} Zentimeter">${icon('snow')}${v}/${b} cm</span><span>${deg} °C auf 2.000 m</span></span>`;
 }
+const alt = f => `${f.guess ? 'ca. ' : ''}${f.bottom.toLocaleString('de-DE')}–${f.top.toLocaleString('de-DE')} m`;
 // Zugeklappt: Punkte, Sterne, kurzer Kommentar, Kennzahlen. Aufgeklappt: Kommentar, Einzelwerte, Anfahrt, Skipass
 function card({ f, r, rs, days: all }) {
   if (!r) return `<div class="card pad"><h3>${esc(f.name)}</h3><small>${st.busy ? 'Wird geladen …' : 'Keine Wetterdaten'}</small></div>`;
@@ -383,7 +384,7 @@ function tripDetail(f) {
   const p = P.price(f, days[st.day]), dt = driveText(f), g = goal(f);
   return `<h2>Anfahrt und Skipass</h2><div class="trip big"><div><span>Fahrzeit${st.start ? ' ab ' + esc(st.start.name) : ''}</span><span>${dt || (st.start ? 'unbekannt' : 'Startort fehlt')}</span></div>
     <div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div></div>
-  <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut.${g.place || f.key.startsWith('x/') ? '' : ' Der Talort ist nicht bekannt, die Zeit kann deshalb falsch sein.'} ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${P.CHECKED}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
+  <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut.${g.place || f.key.startsWith('x/') ? '' : ' Der Talort ist nicht bekannt, die Zeit kann deshalb falsch sein.'} ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${p.checked}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
   ${p.url ? `<div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Aktuelle Skipasspreise</a></div>` : ''}`;
 }
 function blueDetail(f) {
@@ -422,12 +423,19 @@ function quick() {
   const q = QUICK.filter(k => !st.favs.some(f => f.key === k));
   return q.length ? `<div class="chips">${q.map(k => `<button data-add="${k}">+ ${NAMES[k] || EXTRA.find(x => x.key === k).name}</button>`).join('')}</div>` : '';
 }
+// Favoriten ohne hinterlegten oder eigenen Preis: fertiger Auftrag zum Kopieren, die Preise kommen danach in prices.js
+const noPrice = () => st.favs.filter(f => !P.find(f) && !f.price);
+const priceTask = () => `Skitag-App (Repo skitag): Bitte recherchiere die aktuellen Skipasspreise dieser Skigebiete auf den offiziellen Seiten (Tageskarte für Erwachsener, Kind 9 und Kind 6, wenn möglich je Tag) und trage sie in prices.js ein:\n${noPrice().map(f => `- ${f.name}${f.region ? ', ' + f.region : ''} (${f.key})`).join('\n')}`;
+function priceBox() {
+  const l = noPrice(); if (!l.length) return '';
+  return `<div class="card"><h3>Skipasspreis fehlt</h3><p>${l.map(f => esc(f.name)).join(', ')}</p><p class="mute">Kopiere den Auftrag und füge ihn bei Claude ein. Oder trage den Preis unter „Ändern“ selbst ein.</p><button class="pri" data-act="pricetask">Auftrag kopieren</button><div id="pT" role="status"></div></div>`;
+}
 function viewFav() {
   return `<h1>Favoriten</h1>${st.err.map(e => `<p class="msg">${esc(e)}</p>`).join('')}
   <label class="f"><span>Skigebiet suchen</span><input id="q" type="search" autocomplete="off" placeholder="Name, Ort oder Region" value="${esc(st.q)}"></label><div id="hits"></div>
   ${st.q ? '' : quick()}<h2>Deine Skigebiete</h2>
   ${st.favs.length ? st.favs.map(f => `<div class="card row"><div class="grow"><h3>${esc(f.name)}</h3><small>${f.bottom}–${f.top} m${f.guess ? ' (Höhe geschätzt)' : ''}</small></div><button data-edit="${esc(f.key)}">Ändern</button><button data-del="${esc(f.key)}" aria-label="${esc(f.name)} entfernen">Entfernen</button></div>`).join('') : '<p class="mute">Noch keine. Suche oben oder tippe auf einen Vorschlag.</p>'}
-  <button data-act="new">Eigenes Gebiet anlegen</button>${credits()}`;
+  ${priceBox()}<button data-act="new">Eigenes Gebiet anlegen</button>${credits()}`;
 }
 function showHits() {
   const box = $('#hits'); if (!box) return;
@@ -538,6 +546,10 @@ document.addEventListener('click', async ev => {
   else if (d.manx) { delete st.favs.find(x => x.key === d.manx).manual; saveFavs(); render(); openDetail(d.manx); }
   else if (d.act === 'reload') refresh(true);
   else if (d.act === 'close') $('#dlg').close();
+  else if (d.act === 'pricetask') {
+    try { await navigator.clipboard.writeText(priceTask()); $('#pT').textContent = 'Kopiert. Jetzt bei Claude einfügen.'; }
+    catch { $('#pT').innerHTML = `<p>Kopieren hat nicht geklappt. Bitte den Text markieren:</p><textarea readonly rows="6">${esc(priceTask())}</textarea>`; }
+  }
   else if (d.act === 'new') openEdit(null);
   else if (d.act === 'reset') { st.cfg = clone(S.DEFAULTS); store.set('cfg', st.cfg); render(); }
   else if (d.start) { st.start = st.hits[+d.start]; st.hits = null; store.set('start', st.start); render(); refresh(); }
