@@ -6,6 +6,7 @@
     weights: { piste: 2, schnee: 2, wetter: 3 }, // Stufen: 0 egal, 1 etwas, 2 wichtig, 3 sehr wichtig
     skiFrom: 9, skiTo: 16, v: 2
   };
+  const FULL_SHARE = 0.8; // ab diesem offenen Anteil gibt es volle Pistenpunkte
   const MAX_UNKNOWN = 3; // höchstens so viele Sterne, wenn Pistenstand, Schnee oder Wetter unbekannt ist
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -165,7 +166,7 @@
     const noWind = lost([top], ['wind_gusts_10m'], start, end) > 1;
     const noWeather = noWind || lost([mid], [...snowKeys, 'sunshine_duration', 'visibility'], start, end) > 1;
 
-    // 1) Pisten: immer relativ zum ganzen Gebiet
+    // 1) Pisten: immer relativ zum ganzen Gebiet, ab 80 % offen volle Punkte
     raw.fresh24 = sum(range(start - 24, start), i => series.mid[i].snow);
     raw.share = rs.status !== 'open' ? null : rs.opening ? forecastShare(rs.opening, day, g3, noSnow ? null : raw.fresh24) : rs.share;
     raw.km = raw.share != null && rs.totalKm ? raw.share * rs.totalKm : null;
@@ -174,7 +175,7 @@
     // Schon vor der Sperrung wenig offen: dann fehlt eher Schnee oder die Saison beginnt erst
     raw.early = !!o?.drop && ahead > 0 && !raw.unsure && o.cause !== 'unklar' && (o.week ?? o.best) < 0.5 && raw.share >= o.best - 0.05;
     raw.isForecast = !!rs.opening && dayDiff(rs.opening.day, day) > 0;
-    c.piste = raw.share != null ? 100 * clamp(raw.share, 0, 1) : null;
+    c.piste = raw.share != null ? 100 * clamp(raw.share / FULL_SHARE, 0, 1) : null;
 
     // 2) Schnee: unterer, mittlerer und oberer Pistenbereich
     const W = { low: 0.25, mid: 0.4, high: 0.35 }, o0 = start - +mid.time[start].slice(11, 13);
@@ -225,6 +226,6 @@
       ? (a.r.closed - b.r.closed) || (pts(b.r.points) - pts(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, FULL_SHARE, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

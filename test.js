@@ -13,6 +13,7 @@ A.deepEqual(run(full, on({ t: 4, p: 1 })).ko, []); A(!('ko' in cfg), 'keine Gren
 // rein relativ: gleiche Quote = gleiche Punkte, egal wie groß
 A.equal(run({ status: 'open', share: 0.4, totalKm: 300 }).c.piste, run({ status: 'open', share: 0.4, totalKm: 3 }).c.piste);
 A(run({ status: 'open', share: 0.1, totalKm: 300 }).stars <= 2);
+for (const [x, p] of [[1, 100], [.8, 100], [.4, 50], [.2, 25], [0, 0]]) A(Math.abs(run({ status: 'open', share: x, totalKm: 100 }).c.piste - p) < 1e-6, 'Pisten ' + x);
 r = run({ status: 'unknown' }); A.equal(r.stars, 3); A(has(r, 'offen'));
 A(run({ status: 'closed' }).closed);
 const c = JSON.parse(JSON.stringify(cfg));
