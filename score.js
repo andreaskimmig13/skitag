@@ -8,6 +8,8 @@
   };
   // Pistenpunkte nach offenem Anteil: bis 40 % wenig, dann immer steiler, ab 80 % volle Punkte (Vorgabe von Andreas, 27.12.2026)
   const SHARE_POINTS = [[0, 0], [0.4, 20], [0.6, 50], [0.8, 100]];
+  // Abzug beim Schnee nach gemeldeter Schneehöhe am Berg in cm, gleitend (Vorgabe von Andreas, 27.12.2026; 60 cm sind eine Einschätzung)
+  const DEPTH_CUT = [[20, -20], [40, -10], [60, 0]];
   const MAX_UNKNOWN = 3; // höchstens so viele Sterne, wenn Pistenstand, Schnee oder Wetter unbekannt ist
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -183,7 +185,7 @@
     const part = { rain: 0, warm: 0, fresh: 0, loose: 0 }; raw.zone = {};
     for (const z in W) { const p = snowDay(series[z], o0, cfg.skiFrom, cfg.skiTo); raw.zone[z] = p.zone; for (const k in part) part[k] += W[z] * p[k]; }
     for (const k in part) part[k] = Math.round(part[k]) || 0; // ganze Punkte, damit die Rechnung in den Details aufgeht
-    part.depth = rs.depthCm != null ? (rs.depthCm < 20 ? -20 : rs.depthCm < 40 ? -8 : 0) : 0;
+    part.depth = rs.depthCm != null ? Math.round(lerp(rs.depthCm, DEPTH_CUT)) || 0 : 0;
     raw.snowPart = part;
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
     c.schnee = noSnow ? null : clamp(80 + Object.values(part).reduce((a, b) => a + b, 0), 10, 100);

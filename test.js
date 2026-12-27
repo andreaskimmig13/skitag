@@ -39,7 +39,7 @@ A(Q.pulver > Q.kalt && Q.kalt > Q.warm && Q.warm > Q.tauwoche && Q.kalt > Q.rege
   A(v.sulzAb14 >= 65 && v.sulzAb14 > v.sulzAb9 && v.sulzAb9 > v.warmeNacht + 15 && v.regenAb15 >= 70, JSON.stringify(v)); console.log(v); }
 // Jeder Tag zurück zählt halb so viel, nach 3 Tagen nichts mehr; Teile ergeben zusammen die Punkte
 { const reg = n => q(d => d.startsWith(S.addDays(D, -n)) ? { t: 2, p: .5 } : {}), v = [1, 2, 3, 4].map(reg); A(v[0] < v[1] && v[1] < v[2] && v[2] < v[3] && v[3] === 80, v.join()); }
-r = run({ ...full, depthCm: 30 }, d => d.startsWith(y) ? { t: 2, p: .3 } : {}); A.equal(r.c.schnee, 80 + Object.values(r.raw.snowPart).reduce((a, b) => a + b, 0)); A.equal(r.raw.snowPart.depth, -8);
+r = run({ ...full, depthCm: 30 }, d => d.startsWith(y) ? { t: 2, p: .3 } : {}); A.equal(r.c.schnee, 80 + Object.values(r.raw.snowPart).reduce((a, b) => a + b, 0)); A.equal(r.raw.snowPart.depth, -15);
 r = run(full, d => d >= y ? { t: 4 } : {}); A.equal(r.raw.zone.mid, 'nass und sulzig'); r = run(full, d => d.startsWith(y) ? { t: 4, p: .5 } : {}); A.equal(r.raw.zone.mid, 'hart bis eisig'); A(S.stars(r.c.schnee) <= 3);
 // Datenlücken: nennen und nicht bewerten statt Ersatzwerte raten
 A.equal(run(full).raw.gaps.length, 0);
@@ -72,6 +72,8 @@ a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a
 a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
 A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
+// Schneehöhe am Berg: gleitender Abzug unter 60 cm, unbekannt ohne Abzug
+for (const [cm, p] of [[150, 0], [60, 0], [50, -5], [45, -7], [40, -10], [30, -15], [20, -20], [5, -20], [null, 0]]) A(run({ status: 'open', share: 1, totalKm: 100, depthCm: cm }).raw.snowPart.depth === p, 'Schneehöhe ' + cm);
 // Seite „Kriterien“ stimmt mit der echten Bewertung überein
 const Kr = require('./criteria.js');
 for (const [n, t, x] of Kr.PISTE) if (n < 5) A(S.stars(run({ status: 'open', share: +t.match(/(\d+) %/)[1] / 100 - (n === 1 ? .01 : 0), totalKm: 100 }).c.piste) === n, 'obere Grenze ' + t);
