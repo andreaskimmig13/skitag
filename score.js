@@ -6,7 +6,8 @@
     weights: { piste: 2, schnee: 2, wetter: 3 }, // Stufen: 0 egal, 1 etwas, 2 wichtig, 3 sehr wichtig
     skiFrom: 9, skiTo: 16, v: 2
   };
-  const FULL_SHARE = 0.8; // ab diesem offenen Anteil gibt es volle Pistenpunkte
+  // Pistenpunkte nach offenem Anteil: bis 40 % wenig, dann immer steiler, ab 80 % volle Punkte (Vorgabe von Andreas, 27.12.2026)
+  const SHARE_POINTS = [[0, 0], [0.4, 20], [0.6, 50], [0.8, 100]];
   const MAX_UNKNOWN = 3; // höchstens so viele Sterne, wenn Pistenstand, Schnee oder Wetter unbekannt ist
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -175,7 +176,7 @@
     // Schon vor der Sperrung wenig offen: dann fehlt eher Schnee oder die Saison beginnt erst
     raw.early = !!o?.drop && ahead > 0 && !raw.unsure && o.cause !== 'unklar' && (o.week ?? o.best) < 0.5 && raw.share >= o.best - 0.05;
     raw.isForecast = !!rs.opening && dayDiff(rs.opening.day, day) > 0;
-    c.piste = raw.share != null ? 100 * clamp(raw.share / FULL_SHARE, 0, 1) : null;
+    c.piste = raw.share != null ? lerp(raw.share, SHARE_POINTS) : null;
 
     // 2) Schnee: unterer, mittlerer und oberer Pistenbereich
     const W = { low: 0.25, mid: 0.4, high: 0.35 }, o0 = start - +mid.time[start].slice(11, 13);
@@ -226,6 +227,6 @@
       ? (a.r.closed - b.r.closed) || (pts(b.r.points) - pts(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, FULL_SHARE, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, SHARE_POINTS, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -13,7 +13,7 @@ A.deepEqual(run(full, on({ t: 4, p: 1 })).ko, []); A(!('ko' in cfg), 'keine Gren
 // rein relativ: gleiche Quote = gleiche Punkte, egal wie groß
 A.equal(run({ status: 'open', share: 0.4, totalKm: 300 }).c.piste, run({ status: 'open', share: 0.4, totalKm: 3 }).c.piste);
 A(run({ status: 'open', share: 0.1, totalKm: 300 }).stars <= 2);
-for (const [x, p] of [[1, 100], [.8, 100], [.4, 50], [.2, 25], [0, 0]]) A(Math.abs(run({ status: 'open', share: x, totalKm: 100 }).c.piste - p) < 1e-6, 'Pisten ' + x);
+for (const [x, p] of [[1, 100], [.8, 100], [.7, 75], [.6, 50], [.5, 35], [.4, 20], [.2, 10], [0, 0]]) A(Math.abs(run({ status: 'open', share: x, totalKm: 100 }).c.piste - p) < 1e-6, 'Pisten ' + x);
 r = run({ status: 'unknown' }); A.equal(r.stars, 3); A(has(r, 'offen'));
 A(run({ status: 'closed' }).closed);
 const c = JSON.parse(JSON.stringify(cfg));
@@ -74,6 +74,7 @@ A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
 // Seite „Kriterien“ stimmt mit der echten Bewertung überein
 const Kr = require('./criteria.js');
+for (const [n, t, x] of Kr.PISTE) if (n < 5) A(S.stars(run({ status: 'open', share: +t.match(/(\d+) %/)[1] / 100 - (n === 1 ? .01 : 0), totalKm: 100 }).c.piste) === n, 'obere Grenze ' + t);
 for (const [n, t, x] of Kr.PISTE) A.equal(S.stars(run({ status: 'open', share: x, totalKm: 100 }).c.piste + 1e-9), n, t);
 { const p = Kr.WETTER.map(x => Kr.weather(x[1])); A(p.every((v, i) => !i || v <= p[i - 1]), p.join()); console.log('Wetter-Beispiele', p.map(Math.round).join(' ')); }
 { const p = Kr.SCHNEE.map(x => Kr.snow(x[1])); A(p.every((v, i) => !i || v <= p[i - 1]), p.join()); console.log('Schnee-Beispiele', p.map(Math.round).join(' ')); }
