@@ -105,6 +105,9 @@ A.deepEqual(pr('at/x', 'Silvretta Montafon', '2027-02-07'), [71, 41, 41]); A(P.p
 A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 42.5]); A.equal(P.price({ key: 'fr/x', name: 'La Bresse' }, '2026-12-27').known, false);
 A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2026-12-26'), [89, 29, 29]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-01-01'), [71, 23, 23]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-02-01'), [67, 22, 22]);
 { const x = P.price({ key: 'ch/x', name: 'Arosa Lenzerheide' }, '2027-01-09'); A(x.ab && x.a === 35 && x.checked === '26.12.2026'); A.equal(P.price({ key: 'ch/x', name: 'Laax' }, '2026-12-27').checked, '25.12.2026'); }
+// Bedeckt: „trüb“ nur ohne gute Sicht
+{ const C = require('./comment.js'), t = o => { const x = { closed: false, c: { piste: 76, schnee: 55, wetter: 59 }, raw: { zone: { low: 'weich und feucht', mid: 'weich und feucht', high: 'hart bis eisig' }, sunH: 1.3, hours: 7, gust: 20, gust3: 20, share: .61, km: 63, rainH: 0, snowH: 0, rainDay: 0, snowDay: 0, vis: 40000, ...o } }; return C.short(x, {}) + ' | ' + C.long(x, { totalKm: 103 }); };
+  console.log(t({})); A(!/trüb/.test(t({})) && /bewölkt bei guter Sicht \| .*bewölkt bei guter Sicht und es weht/.test(t({}))); for (const o of [{ vis: 5000 }, { vis: null }, { snowDay: 1.5 }]) A(/trüb \| .*trüb/.test(t(o))); A(/trüb bei schlechter Sicht/.test(t({ vis: 800 }))); }
 // Pistenpläne: Adresse und Beschriftung
 for (const n of ['Sölden', 'Damüls', 'Silvretta Montafon']) A(/^https:/.test(P.find({ key: 'at/x', name: n }).plan[0])); A.match(P.find({ key: 'ch/x', name: 'Laax' }).plan[1], /2023\/24/);
 // Wettervorhersage in den Details

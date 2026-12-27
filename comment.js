@@ -5,6 +5,9 @@
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1] : a[0] || '';
 
+  // Bedeckt, aber trocken und mit weiter Sicht (ab 10 km, dort gibt es die vollen Sichtpunkte): nicht „trüb“ nennen
+  const clear = w => w.vis != null && w.vis >= 10000 && w.rainDay < 0.5 && w.snowDay < 1;
+
   function short(r, rs) {
     if (r.closed) return 'Zurzeit geschlossen';
     const w = r.raw, c = r.c, z = w.zone.mid, good = [], bad = [], sun = w.sunH / Math.max(1, w.hours);
@@ -23,7 +26,7 @@
       if (w.vis != null && w.vis < 1000 && sun <= 0.5) bad.push('schlechte Sicht'); // bei viel Sonne nur Nebelhinweis in der Karte
       else if (w.snowH >= 2) bad.push('Schneefall');
       else if (sun >= 0.6) good.push('sonnig');
-      else if (sun < 0.2 && !w.rainH) bad.push('trüb');
+      else if (sun < 0.2 && !w.rainH) bad.push(clear(w) ? 'bewölkt bei guter Sicht' : 'trüb');
     }
     if (!good.length) return cap(and(bad.slice(0, 2)));
     if (!bad.length) return cap(and(good.slice(0, 3)));
@@ -55,7 +58,7 @@
     const last = [];
     if (c.wetter != null) {
       const sun = w.sunH / Math.max(1, w.hours);
-      last.push((sun >= 0.7 ? 'Die Sonne scheint fast den ganzen Tag' : sun >= 0.3 ? 'Sonne und Wolken wechseln sich ab' : 'Es bleibt meist trüb')
+      last.push((sun >= 0.7 ? 'Die Sonne scheint fast den ganzen Tag' : sun >= 0.3 ? 'Sonne und Wolken wechseln sich ab' : clear(w) ? 'Es bleibt meist bewölkt bei guter Sicht' : 'Es bleibt meist trüb')
         + (w.rainDay >= 0.5 ? `, dazu ${S.fmt(w.rainDay)} mm Regen` : w.snowDay >= 1 ? `, dazu ${S.fmt(w.snowDay)} cm Schneefall` : w.vis != null && w.vis < 1000 ? (sun > 0.5 ? ', stellenweise ist Nebel möglich' : ' bei schlechter Sicht') : ''));
     }
     if (w.gust != null) {

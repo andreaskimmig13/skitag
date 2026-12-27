@@ -158,7 +158,7 @@ async function loadSun() {
   return out;
 }
 const sunRange = (f, r, day) => { const x = st.wx?.sun?.[f.key]; return x && r.c.wetter != null ? Forecast.sunRange(x, day, st.cfg.skiFrom, st.cfg.skiTo, r.raw.sunH) : null; };
-const sunHint = (f, r, day) => { const x = sunRange(f, r, day); return x ? `Sonne unsicher: je nach Wettermodell ${S.fmt(x[0])} bis ${S.fmt(x[1])} h. Beim Vergleich mit Bergstationen stimmte meist der niedrigere Wert.` : ''; };
+const sunHint = (f, r, day) => { const x = sunRange(f, r, day); return x ? `Sonne unsicher: je nach Wettermodell ${S.fmt(x[0])} bis ${S.fmt(x[1])} h.` : ''; };
 async function loadExtra(force) {
   const sig = st.favs.map(f => [f.key, f.lat, f.lon, heights(f)[1]].join()).join('|');
   if (!force && st.fx && st.fx.sig === sig && Date.now() - st.fx.at < HOUR) return;
