@@ -86,7 +86,7 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
   const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
     getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
@@ -108,7 +108,7 @@ async function loadReport(f) {
   st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
-    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
+    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
     blue: (!d && old?.blue) || Blue.share(d, r),
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
@@ -237,7 +237,8 @@ function resortState(f, h) {
   if (!r || r.v !== 2 || r.status === 'no_report' || age(r.fetched || r.seen) > 72 * HOUR || age(r.seen) > 14 * 24 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
   const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
-  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), cond: r.cond, est: r.est, seen: r.seen,
+  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), est: r.est, seen: r.seen,
+    report: S.dayDiff(dayOf(r.seen), days[0]) <= 1 ? S.snowReport(r.cond, r.condText) : null, // Schneezustand nur von heute oder gestern
     from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
@@ -246,7 +247,7 @@ function evaluate(f) {
   const rs = resortState(f, h);
   const series = {};
   for (const z of ['low', 'mid', 'high']) series[z] = S.split(h[z]);
-  return { f, rs, days: days.map(d => S.scoreDay(rs, h, d, st.cfg, series)) };
+  return { f, rs, days: days.map((d, i) => S.scoreDay(i > 1 ? { ...rs, report: null } : rs, h, d, st.cfg, series)) /* Meldung zählt nur für heute und morgen */ };
 }
 // Warum ist weniger als 75 % offen, und ist das vorübergehend?
 function whyClosed(rs) {
@@ -353,7 +354,7 @@ function cardBody(f, r, rs, t) {
 }
 // Schneerechnung zum Nachvollziehen, z. B. „80 − 14 Regen − 12 Wärme = 54 Punkte“
 function snowSum(r) {
-  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee' };
+  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee', report: r.raw.report?.good ? 'Pulver gemeldet' : `${r.raw.report?.word} gemeldet` };
   const l = Object.keys(N).filter(k => p[k]).map(k => `${p[k] < 0 ? '−' : '+'} ${Math.abs(p[k])} ${N[k]}`), sum = 80 + Object.values(p).reduce((a, b) => a + b, 0);
   return l.length ? `Rechnung: 80 ${l.join(' ')} = ${sum < 10 ? 'unter 10, gewertet als 10' : Math.min(100, sum)} Punkte.` : 'Rechnung: 80 Punkte, nichts abzuziehen.';
 }

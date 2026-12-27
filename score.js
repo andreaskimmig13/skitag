@@ -69,6 +69,20 @@
     return p;
   }
 
+  /* Vom Gebiet gemeldeter Schneezustand (Vorgabe von Andreas, 27.12.2026): Pulver hebt den Schneewert um höchstens 10 Punkte, aber nur bis 60
+     und nur ab 60 cm am Berg. Hart oder nass kostet 20 Punkte. Gemischtes wie „hart / pulver“ und alles andere zählt nicht. */
+  function snowReport(type, text) {
+    const t = String(text || '').toLowerCase(), powder = /powder|pulver|farinosa/.test(t);
+    if (type === 'powder') return /hard|hart|wet|moist|nass|feucht|spring|sulz|ic[ey]|eis/.test(t) ? null : { good: true };
+    if ((type === 'hard' || type === 'wet') && !powder) return { good: false, word: type === 'hard' ? 'hart' : /moist|feucht/.test(t) ? 'feucht' : 'nass' };
+    return null;
+  }
+  function reportPoints(rep, base, depth) {
+    if (!rep) return 0;
+    if (!rep.good) return -20;
+    return depth >= 60 && base < 60 ? Math.min(10, 60 - base) : 0;
+  }
+
   /* Wetterpunkte einer Skistunde: Sonne 100, bedeckt 20 bis 50 je nach Sicht (1 bis 10 km), dazwischen anteilig.
      Regen, Schneefall ab 0,5 cm und Nebel (Sicht unter 500 m) 0. */
   function hourPoints(sun, vis, rain, snow) {
@@ -188,6 +202,8 @@
     for (const z in W) { const p = snowDay(series[z], o0, cfg.skiFrom, cfg.skiTo); raw.zone[z] = p.zone; for (const k in part) part[k] += W[z] * p[k]; }
     for (const k in part) part[k] = Math.round(part[k]) || 0; // ganze Punkte, damit die Rechnung in den Details aufgeht
     part.depth = rs.depthCm != null ? Math.round(lerp(rs.depthCm, DEPTH_CUT)) || 0 : 0;
+    part.report = reportPoints(rs.report, 80 + Object.values(part).reduce((a, b) => a + b, 0), rs.depthCm);
+    raw.report = part.report ? rs.report : null;
     raw.snowPart = part;
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
     c.schnee = noSnow ? null : clamp(80 + Object.values(part).reduce((a, b) => a + b, 0), 10, 100);
@@ -231,6 +247,6 @@
       ? (a.r.closed - b.r.closed) || (pts(b.r.points) - pts(a.r.points)) || (b.r.rawTotal - a.r.rawTotal) : 0));
   }
 
-  const api = { DEFAULTS, SHARE_POINTS, MAX_UNKNOWN, total, split, snowDay, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
+  const api = { DEFAULTS, SHARE_POINTS, MAX_UNKNOWN, total, split, snowDay, snowReport, hourPoints, windCut, coldCut, scoreDay, analyseOpening, forecastShare, rank, stars, pts, fmt, addDays, dayDiff };
   if (typeof module !== 'undefined') module.exports = api; else root.Score = api;
 })(typeof window !== 'undefined' ? window : globalThis);

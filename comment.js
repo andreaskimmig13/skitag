@@ -18,6 +18,7 @@
     else if (w.share < 0.5) bad.push('wenig offen');
     else if (w.share >= 0.75) good.push(w.share >= 0.97 ? 'alles offen' : 'viel offen');
     if (c.schnee == null) bad.push('Schnee nicht bewertbar');
+    else if (w.report && !w.report.good) bad.push(`${w.report.word}er Schnee gemeldet`);
     else if (/tief/.test(z)) bad.push('viel ungewalzter Neuschnee');
     else if (c.schnee < 40) bad.push(/nass/.test(z) ? 'nasser Schnee' : /weich/.test(z) ? 'weicher Schnee' : /eisig/.test(z) ? 'harte Pisten' : 'schlechter Schnee');
     else if (c.schnee < 60) bad.push(/nass|weich/.test(z) ? 'weicher Schnee' : /eisig/.test(z) ? 'harte Pisten' : 'mäßiger Schnee');
@@ -44,6 +45,13 @@
     return a.length ? `Offen sind ${and(a)} (${rs.from}).${miss}` : `Zahlen zu Liften und Pisten fehlen (${rs.from}).`;
   }
 
+  // Meldung des Gebiets, wenn sie in die Schneepunkte eingeht; „aber“, wenn sie der Rechnung widerspricht
+  function said(w) {
+    if (!w.report) return '';
+    const z = w.zone.mid, other = w.report.good ? !/frisch/.test(z) : /griffig|frisch/.test(z) || /hart/.test(z) !== (w.report.word === 'hart');
+    return `, das Gebiet meldet ${other ? 'aber' : 'auch'} ${w.report.good ? 'Pulver' : w.report.word + 'en Schnee'}`;
+  }
+
   function long(r, rs, today) {
     const w = r.raw, c = r.c, out = [], z = w.zone, pc = c.piste == null ? null : S.pts(w.share * 100);
     if (r.closed) out.push('Das Gebiet ist zuletzt als geschlossen gemeldet.');
@@ -54,7 +62,7 @@
     else if (pc >= 97) out.push(rs.totalKm ? `Voraussichtlich sind alle ${S.fmt(rs.totalKm)} km offen.` : 'Voraussichtlich sind alle Pisten offen.');
     else out.push(`Voraussichtlich sind ${pc} % der Pisten offen${w.km != null ? `, rund ${w.km < 10 ? S.fmt(w.km) : Math.round(w.km)} von ${S.fmt(rs.totalKm)} km` : ''}.`);
     out.push(c.schnee == null ? 'Der Schnee lässt sich wegen fehlender Wetterdaten nicht bewerten.'
-      : z.low === z.high ? `Der Schnee ist meist ${z.mid}.` : `Der Schnee ist oben ${z.high} und unten ${z.low}.`);
+      : (z.low === z.high ? `Der Schnee ist meist ${z.mid}` : `Der Schnee ist oben ${z.high} und unten ${z.low}`) + said(w) + '.');
     const last = [];
     if (c.wetter != null) {
       const sun = w.sunH / Math.max(1, w.hours);
