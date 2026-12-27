@@ -198,9 +198,12 @@ async function loadDrive() {
   const to = {}; keys.forEach((k, i) => { const s = j.durations[0][i + 1], m = j.distances[0][i + 1]; if (s != null) to[k] = { min: s / 60, km: m / 1000 }; });
   st.drive = { sig, at: Date.now(), to }; store.set('drive', st.drive);
 }
+// OSRM rechnet zu langsam, vor allem auf Schweizer Autobahnen. Faktoren aus dem Vergleich mit Google Maps ab Oberkirch (27.12.2026, wenig Verkehr).
+// Gespeichert bleibt der Rohwert, korrigiert wird erst beim Lesen.
+const driveMin = f => { const d = st.start && st.drive?.to[f.key]; return d ? Math.round(d.min * (f.key.startsWith('ch/') || P.find(f)?.cc === 'ch' ? .9 : .98) / 5) * 5 : null; };
 function driveText(f) {
   const d = st.start && st.drive?.to[f.key]; if (!d) return null;
-  const m = Math.round(d.min / 5) * 5, h = Math.floor(m / 60);
+  const m = driveMin(f), h = Math.floor(m / 60);
   return `${h ? h + ' h ' : ''}${m % 60 || !h ? m % 60 + ' min' : ''}`.trim() + ` (${Math.round(d.km)} km)`;
 }
 function money(p, k) {
@@ -292,7 +295,7 @@ function render() {
 function viewRank() {
   if (!st.favs.length) return `<h1>Wohin zum Skifahren?</h1><p>Wähle deine Skigebiete. Danach siehst du hier für heute und die nächsten 7 Tage, wo es sich lohnt.</p>${quick()}<button class="pri" data-go="fav">Skigebiet suchen</button>`;
   // Filter Anfahrt: gilt für Liste, Bergkette und Empfehlung; Gebiete ohne bekannte Fahrzeit bleiben sichtbar
-  const mins = f => st.start && st.drive?.to[f.key] ? Math.round(st.drive.to[f.key].min / 5) * 5 : null;
+  const mins = driveMin;
   const hasTimes = st.favs.some(f => mins(f) != null), lim = hasTimes ? st.maxH : 0;
   const near = st.favs.filter(f => !lim || mins(f) == null || mins(f) <= lim * 60), away = st.favs.length - near.length;
   const ev = near.map(evaluate);
@@ -386,7 +389,7 @@ function tripDetail(f) {
   return `<h2>Anfahrt und Skipass</h2><div class="trip big"><div><span>Fahrzeit${st.start ? ' ab ' + esc(st.start.name) : ''}</span><span>${dt || (st.start ? 'unbekannt' : 'Startort fehlt')}</span></div>
     <div><span>Erwachsener</span><span>${money(p, 'a')}</span></div><div><span>Kind 9</span><span>${money(p, 'k9')}</span></div><div><span>Kind 6</span><span>${money(p, 'k6')}</span></div></div>
   <p class="mute">${dt ? `Einfache Strecke${g.place ? ' bis ' + esc(g.place) : ''}, ohne Stau, Pausen und Maut.${g.place || f.key.startsWith('x/') ? '' : ' Der Talort ist nicht bekannt, die Zeit kann deshalb falsch sein.'} ` : ''}${p.known ? 'Tageskarte' + (p.own ? ' mit deinen eigenen Preisen. ' : `, geprüft am ${p.checked}. `) : 'Für diesen Tag ist kein Preis hinterlegt. '}${p.notes.map(esc).join(' ')}${p.ca.length ? ' „ca.“ heißt: abgeleitet, nicht direkt belegt.' : ''} Ändern kannst du die Preise unter „Favoriten“.</p>
-  ${p.url ? `<div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Aktuelle Skipasspreise</a></div>` : ''}`;
+  <div class="links">${extLink(`https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}&travelmode=driving`, 'Route mit Verkehr (Google Maps)')}${p.url ? extLink(p.url, 'Aktuelle Skipasspreise') : ''}</div>`;
 }
 function blueDetail(f) {
   const b = blueInfo(f);
