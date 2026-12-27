@@ -354,7 +354,7 @@ function cardBody(f, r, rs, t) {
 }
 // Schneerechnung zum Nachvollziehen, z. B. „80 − 14 Regen − 12 Wärme = 54 Punkte“
 function snowSum(r) {
-  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee', report: r.raw.report?.good ? 'Pulver gemeldet' : `${r.raw.report?.word} gemeldet` };
+  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee', report: r.raw.report?.good ? 'Pulver gemeldet' : `${r.raw.report?.most}${r.raw.report?.word} gemeldet` };
   const l = Object.keys(N).filter(k => p[k]).map(k => `${p[k] < 0 ? '−' : '+'} ${Math.abs(p[k])} ${N[k]}`), sum = 80 + Object.values(p).reduce((a, b) => a + b, 0);
   return l.length ? `Rechnung: 80 ${l.join(' ')} = ${sum < 10 ? 'unter 10, gewertet als 10' : Math.min(100, sum)} Punkte.` : 'Rechnung: 80 Punkte, nichts abzuziehen.';
 }

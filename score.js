@@ -70,11 +70,11 @@
   }
 
   /* Vom Gebiet gemeldeter Schneezustand (Vorgabe von Andreas, 27.12.2026): Pulver hebt den Schneewert um höchstens 10 Punkte, aber nur bis 60
-     und nur ab 60 cm am Berg. Hart oder nass kostet 20 Punkte. Gemischtes wie „hart / pulver“ und alles andere zählt nicht. */
+     und nur ab 60 cm am Berg. Hart oder nass kostet 20 Punkte, auch „überwiegend hart, teils Pulver“. „Überwiegend Pulver, teils hart“ und alles andere zählt nicht. */
   function snowReport(type, text) {
-    const t = String(text || '').toLowerCase(), powder = /powder|pulver|farinosa/.test(t);
+    const t = String(text || '').toLowerCase(), most = /mainly|überwiegend/.test(t) ? 'überwiegend ' : '';
     if (type === 'powder') return /hard|hart|wet|moist|nass|feucht|spring|sulz|ic[ey]|eis/.test(t) ? null : { good: true };
-    if ((type === 'hard' || type === 'wet') && !powder) return { good: false, word: type === 'hard' ? 'hart' : /moist|feucht/.test(t) ? 'feucht' : 'nass' };
+    if (type === 'hard' || type === 'wet') return { good: false, most, word: type === 'hard' ? 'hart' : /moist|feucht/.test(t) ? 'feucht' : 'nass' };
     return null;
   }
   function reportPoints(rep, base, depth) {

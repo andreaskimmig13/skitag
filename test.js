@@ -75,9 +75,10 @@ A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n
 // Trockene Wärme taut kaum: entscheidend ist die Feuchttemperatur
 A.equal(q(d => d >= y ? { t: 5, w: -1 } : {}), 80); A(q(d => d >= y ? { t: 5, w: 4 } : {}) < 45);
 // Gemeldeter Schneezustand
-{ const R = S.snowReport, N = require('./comment.js'); for (const t of ['hard', 'hart', 'mainly: hard / partially: wet', 'mainly: hard / partially: spring snow']) A.deepEqual(R('hard', t), { good: false, word: 'hart' });
+{ const R = S.snowReport, N = require('./comment.js'); for (const [t, most] of [['hard', ''], ['hart', ''], ['mainly: hard / partially: wet', 'überwiegend '], ['mainly: hard / partially: powder', 'überwiegend ']]) A.deepEqual(R('hard', t), { good: false, most, word: 'hart' });
+  r = run({ ...full, report: R('hard', 'mainly: hard / partially: powder'), depthCm: 85 }); A(r.c.schnee === 60 && /überwiegend harter Schnee gemeldet/.test(N.short(r, {})) && /meldet aber überwiegend harten Schnee/.test(N.long(r, {})));
   A.equal(R('wet', 'mainly: moist / partially: hard').word, 'feucht'); A.equal(R('wet', 'mainly: wet / partially: hard').word, 'nass'); for (const t of ['Pulver', 'powder', 'farinosa']) A(R('powder', t).good);
-  for (const x of [['hard', 'mainly: hard / partially: powder'], ['powder', 'mainly: powder / partially: hard'], ['powder', 'mainly: powder / partially: wet'], ['packed', 'grippy/hard powder'], ['fresh', 'Fresh snow'], ['spring', 'spring snow'], [null, null], [undefined, undefined]]) A.equal(R(...x), null, x.join());
+  for (const x of [['powder', 'mainly: powder / partially: hard'], ['powder', 'mainly: powder / partially: wet'], ['packed', 'grippy/hard powder'], ['fresh', 'Fresh snow'], ['spring', 'spring snow'], [null, null], [undefined, undefined]]) A.equal(R(...x), null, x.join());
   const g = (report, f, depthCm = 100) => run({ ...full, report, depthCm }, f), P = R('powder', 'powder'), H = R('hard', 'hard'), mild = d => d >= D ? { t: 5, w: 3 } : {}, warm = d => d >= y ? { t: 5, w: 4 } : {};
   const b = g(null, warm).c.schnee, m = g(null, mild).c.schnee; A(b < 50 && m > 50 && m < 60, b + ' ' + m); A.equal(g(P, warm).c.schnee, b + 10); A.equal(g(P, mild).c.schnee, 60); A.equal(g(P, warm, 59).c.schnee, g(null, warm, 59).c.schnee); A.equal(g(P, warm, null).c.schnee, b); A.equal(g(P).c.schnee, 80);
   r = g(H); A(r.c.schnee === 60 && r.raw.snowPart.report === -20 && g(H, d => d >= '2026-12-25' ? { t: 6, p: .3 } : {}).c.schnee === 10);

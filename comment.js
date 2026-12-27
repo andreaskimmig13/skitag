@@ -18,7 +18,7 @@
     else if (w.share < 0.5) bad.push('wenig offen');
     else if (w.share >= 0.75) good.push(w.share >= 0.97 ? 'alles offen' : 'viel offen');
     if (c.schnee == null) bad.push('Schnee nicht bewertbar');
-    else if (w.report && !w.report.good) bad.push(`${w.report.word}er Schnee gemeldet`);
+    else if (w.report && !w.report.good) bad.push(`${w.report.most}${w.report.word}er Schnee gemeldet`);
     else if (/tief/.test(z)) bad.push('viel ungewalzter Neuschnee');
     else if (c.schnee < 40) bad.push(/nass/.test(z) ? 'nasser Schnee' : /weich/.test(z) ? 'weicher Schnee' : /eisig/.test(z) ? 'harte Pisten' : 'schlechter Schnee');
     else if (c.schnee < 60) bad.push(/nass|weich/.test(z) ? 'weicher Schnee' : /eisig/.test(z) ? 'harte Pisten' : 'mäßiger Schnee');
@@ -49,7 +49,7 @@
   function said(w) {
     if (!w.report) return '';
     const same = w.report.good ? /frisch/ : w.report.word === 'hart' ? /hart/ : /nass|feucht/, other = !Object.values(w.zone).some(z => same.test(z));
-    return `, das Gebiet meldet ${other ? 'aber' : 'auch'} ${w.report.good ? 'Pulver' : w.report.word + 'en Schnee'}`;
+    return `, das Gebiet meldet ${other ? 'aber' : 'auch'} ${w.report.good ? 'Pulver' : w.report.most + w.report.word + 'en Schnee'}`;
   }
 
   function long(r, rs, today) {
