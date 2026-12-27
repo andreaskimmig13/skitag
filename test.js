@@ -124,7 +124,7 @@ A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2026-12-26'), [89, 29, 29]); A.deep
 { const C = require('./comment.js'), t = o => { const x = { closed: false, c: { piste: 76, schnee: 55, wetter: 59 }, raw: { zone: { low: 'weich und feucht', mid: 'weich und feucht', high: 'hart bis eisig' }, sunH: 1.3, hours: 7, gust: 20, gust3: 20, share: .61, km: 63, rainH: 0, snowH: 0, rainDay: 0, snowDay: 0, vis: 40000, ...o } }; return C.short(x, {}) + ' | ' + C.long(x, { totalKm: 103 }); };
   console.log(t({})); A(!/trüb/.test(t({})) && /bewölkt bei guter Sicht \| .*bewölkt bei guter Sicht und es weht/.test(t({}))); for (const o of [{ vis: 5000 }, { vis: null }, { snowDay: 1.5 }]) A(/trüb \| .*trüb/.test(t(o))); A(/trüb bei schlechter Sicht/.test(t({ vis: 800 }))); }
 // Pistenpläne: Adresse und Beschriftung
-for (const n of ['Sölden', 'Damüls', 'Silvretta Montafon']) A(/^https:/.test(P.find({ key: 'at/x', name: n }).plan[0])); A.match(P.find({ key: 'ch/x', name: 'Laax' }).plan[1], /2023\/24/);
+for (const [cc, n, ms] of [['at', 'Sölden'], ['at', 'Damüls'], ['at', 'Silvretta Montafon'], ['it', 'Kronplatz'], ['it', 'Seiser Alm'], ['ch', 'Grindelwald', 1], ['ch', 'Laax', 1], ['ch', 'Flumserberg', 1], ['ch', 'Arosa Lenzerheide', 1]]) { const x = P.find({ key: cc + '/x', name: n }); A(x.plan.length && x.plan.every(([u, l]) => /^https:/.test(u) && /Pist/.test(l) && !/202[0-5]/.test(l))); A.equal(/^[a-z-]+\/\d{4}$/.test(x.ms || ''), !!ms); }
 // Wettervorhersage in den Details
 { const Fc = require('./forecast.js'), v = Array(22 * 24).fill(0), put = (n, cm) => { v[n * 24 + 12] = cm; }; put(13, 5); put(14, 18); put(17, 4); v[16 * 24 + 22] = 6;
   const x = { start: '2026-12-11', v }, l = d => Fc.lastSnow(x, d, 16);

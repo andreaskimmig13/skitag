@@ -393,10 +393,15 @@ function blueDetail(f) {
   return `<h2>Blaue Pisten</h2>${b ? `<div class="row">${b.stars}<span>${b.text}</span></div>` : ''}
   <p class="mute">${b ? `${b.width ? `Blaue Pisten sind ${b.width}, gemessen an den Flächen in OpenStreetMap.` : 'Die Breite der Pisten ist nicht bekannt.'} Skirouten sind nicht mitgezählt. Kinderland, Skischule und Übungslifte sind nicht berücksichtigt.` : 'Für dieses Gebiet ist nicht bekannt, welche Pisten blau sind.'} Nur zur Information, zählt nicht zur Bewertung.</p>`;
 }
-// Offizieller Pistenplan, falls hinterlegt (prices.js), sonst eine Suche
+// Offizielle Pistenpläne, falls hinterlegt (prices.js), sonst eine Suche
+const extLink = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 function planLink(f) {
-  const [url, text] = P.find(f)?.plan || ['https://www.google.com/search?q=' + encodeURIComponent(f.name + ' Pistenplan PDF'), 'Pistenplan suchen'];
-  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+  return (P.find(f)?.plan || [['https://www.google.com/search?q=' + encodeURIComponent(f.name + ' Pistenplan'), 'Pistenplan suchen']]).map(x => extLink(...x)).join('');
+}
+// Wetterberichte: meteoblue für die Pistenmitte, MeteoSchweiz für den Talort (nur Schweiz)
+function weatherLinks(f) {
+  const ms = P.find(f)?.ms, c = (v, a, b) => Math.abs(v).toFixed(3) + (v < 0 ? b : a);
+  return `<div class="links">${extLink(`https://www.meteoblue.com/de/wetter/woche/${c(Number(f.lat), 'N', 'S')}${c(Number(f.lon), 'E', 'W')}${Math.round(heights(f)[1])}_Europe%2FBerlin`, 'meteoblue (Berg)')}${ms ? extLink(`https://www.meteoschweiz.admin.ch/lokalprognose/${ms}.html`, 'MeteoSchweiz (Talort)') : ''}</div>`;
 }
 function openDetail(key, keep) {
   const f = st.favs.find(x => x.key === key); if (!f) return;
@@ -408,6 +413,7 @@ function openDetail(key, keep) {
   ${r.closed ? `<p class="msg">Zuletzt als geschlossen gemeldet (${esc(e.rs.from)}). Die Werte unten zeigen nur, wie die Bedingungen wären.</p>` : `<div class="row"><div class="pts">${S.pts(r.points)}</div>${starHtml(r.stars)}${r.ko.length && r.rawTotal > r.points + .5 ? `<small>mit bekanntem Stand ${S.pts(r.rawTotal)}</small>` : ''}</div>${r.ko.map(k => `<div class="ko">${esc(k.text)} – höchstens ${k.stars} ${k.stars === 1 ? 'Stern' : 'Sterne'}</div>`).join('')}`}
   ${r.raw.gaps.length ? `<div class="ko">Daten unvollständig: ${esc(r.raw.gaps.join(', '))}. Größere Lücken werden nicht bewertet, einzelne Stunden überbrückt.</div>` : ''}
   ${weatherDetail(f, r, e.rs)}
+  ${weatherLinks(f)}
   <p class="mute">Wetter von ${when(st.wx.at)}${r.raw.gaps.length ? '' : ', vollständig'}.</p>
   <div style="margin-top:12px">${Object.keys(CRIT).map(k => `<div class="det"><div class="row"><h3>${CRIT[k]} <small>${r.c[k] == null || !sumW ? '' : Math.round(st.cfg.weights[k] / sumW * 100) + ' %'}</small></h3>${r.c[k] == null ? '' : `<span><b>${S.pts(r.c[k])}</b> ${starHtml(S.stars(r.c[k]))}</span>`}</div>${r.c[k] == null ? '' : `<div class="bar"><b style="width:${Math.round(r.c[k])}%"></b></div>`}<p class="mute">${esc(why[k])}</p></div>`).join('')}</div>
   <button class="txt" data-go="krit">Wann gibt es wie viele Sterne?</button>
