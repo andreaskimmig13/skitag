@@ -82,7 +82,7 @@ A.equal(q(d => d >= y ? { t: 5, w: -1 } : {}), 80); A(q(d => d >= y ? { t: 5, w:
   const b = g(null, warm).c.schnee, m = g(null, mild).c.schnee; A(b < 50 && m > 50 && m < 60, b + ' ' + m); A.equal(g(P, warm).c.schnee, b + 10); A.equal(g(P, mild).c.schnee, 60); A.equal(g(P, warm, 59).c.schnee, g(null, warm, 59).c.schnee); A.equal(g(P, warm, null).c.schnee, b); A.equal(g(P).c.schnee, 80);
   r = g(H); A(r.c.schnee === 60 && r.raw.snowPart.report === -20 && g(H, d => d >= '2026-12-25' ? { t: 6, p: .3 } : {}).c.schnee === 10);
   A(/harter Schnee gemeldet/.test(N.short(r, {})) && !/guter Schnee/i.test(N.short(r, {})) && /griffig, das Gebiet meldet aber harten Schnee\./.test(N.long(r, {}))); console.log(N.short(r, {}), '|', N.long(r, {})); console.log(N.long(g(P, warm), {}));
-  A(!/meldet/.test(N.long(g(P), {}))); }
+  A(!/meldet/.test(N.long(g(P), {}))); r.raw.report = R('wet', 'moist'); r.raw.zone.low = 'weich und feucht'; A(/das Gebiet meldet auch feuchten Schnee\./.test(N.long(r, {}))); }
 // Schneehöhe am Berg: gleitender Abzug unter 60 cm, unbekannt ohne Abzug
 for (const [cm, p] of [[150, 0], [60, 0], [50, -5], [45, -7], [40, -10], [30, -15], [20, -20], [5, -20], [null, 0]]) A(run({ status: 'open', share: 1, totalKm: 100, depthCm: cm }).raw.snowPart.depth === p, 'Schneehöhe ' + cm);
 // Seite „Kriterien“ stimmt mit der echten Bewertung überein

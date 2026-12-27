@@ -48,7 +48,7 @@
   // Meldung des Gebiets, wenn sie in die Schneepunkte eingeht; „aber“, wenn sie der Rechnung widerspricht
   function said(w) {
     if (!w.report) return '';
-    const z = w.zone.mid, other = w.report.good ? !/frisch/.test(z) : /griffig|frisch/.test(z) || /hart/.test(z) !== (w.report.word === 'hart');
+    const same = w.report.good ? /frisch/ : w.report.word === 'hart' ? /hart/ : /nass|feucht/, other = !Object.values(w.zone).some(z => same.test(z));
     return `, das Gebiet meldet ${other ? 'aber' : 'auch'} ${w.report.good ? 'Pulver' : w.report.word + 'en Schnee'}`;
   }
 
