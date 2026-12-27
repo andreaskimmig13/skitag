@@ -5,7 +5,7 @@ Zeigt für die nächsten 7 Tage, ob und wo sich Skifahren lohnt.
 - `app.js` – Oberfläche und Datenabruf
 - `prices.js` – Skipasspreise und Talstationen (jede Saison erneuern)
 - `criteria.js` – Seite „Kriterien“ (erklärt die Bewertung)
-- `abgleich/` – täglicher Vergleich der Schneerechnung mit gemeldeten Zuständen (läuft über GitHub Actions, Ergebnis in `daten.csv`)
+- `abgleich/` – täglicher Vergleich der Schneerechnung mit gemeldeten Zuständen (läuft über GitHub Actions, Ergebnis in `daten.csv`; die Spalten `neu_…` rechnen seit dem 27.12.2026 mit Feuchttemperatur, die Zeile vom 26.12. noch mit Lufttemperatur)
 - `schneehoehen/` – offizielle Schneehöhen für Gebiete ohne passende Werte bei LiftRadar (GitHub Actions, zweimal täglich, Ergebnis in `werte.json`)
 - `forecast.js` – Zusatzwerte im Block „Wettervorhersage“ und Auswahl der Sonnenvorhersage aus drei Modellen
 - `blue.js` – Zusatzinfo „Blaue Pisten“ (nur Anzeige)

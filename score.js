@@ -38,30 +38,32 @@
     return h.time.map((_, i) => {
       last = h.temperature_2m[i] ?? last;
       const wb = h.wet_bulb_temperature_2m?.[i] ?? last - 1, p = h.precipitation[i] || 0, rain = p * rainShare(wb);
-      return { t: last, rain, snow: (p - rain) * clamp(0.7 - wb * 0.04, 0.6, 1.1) };
+      return { t: last, w: wb, rain, snow: (p - rain) * clamp(0.7 - wb * 0.04, 0.6, 1.1) };
     });
   }
 
   /* Schneewert für einen Skitag auf einer Höhe: Start 80, dazu Skitag und 3 Tage davor, jeder Tag zurück halb so viel.
      Regen −3,5 je mm, Wärme −8 je Grad über 0, Neuschnee +0,5 je cm (höchstens 7), ungewalzter Neuschnee −1 je cm.
+     Wärme und Frost nach Feuchttemperatur (w): In trockener Luft kühlt Verdunstung den Schnee, er schmilzt kaum. Mit der Lufttemperatur
+     war die Rechnung an trockenen, warmen Tagen viel zu streng (Abgleich mit Meldungen vom 25. und 26.12.2026).
      Regen, Wärme und Schneefall am Skitag zählen anteilig nach Stunden. Nach einer Frostnacht ist die Piste bis 12 Uhr fest. */
   function snowDay(x, o, from, to) { // x: split(h), o: Index von 0 Uhr am Skitag
     const sum = (a, b, f) => { let n = 0; for (let i = Math.max(0, a); i < Math.min(b, x.length); i++) n += f(x[i], i); return n; };
     const len = to - from, plus = v => Math.max(0, v), left = i => (to - (i - o)) / len; // Anteil des Skitags, der noch kommt
-    const night = sum(o - 6, o + 8, v => v.t) / 14, frost = clamp(-night / 3, 0, 1); // 18 bis 8 Uhr: ab −3 °C volle Frostnacht
+    const night = sum(o - 6, o + 8, v => v.w) / 14, frost = clamp(-night / 3, 0, 1); // 18 bis 8 Uhr: ab −3 °C volle Frostnacht
     let rain = sum(o, o + from, v => v.rain) + sum(o + from, o + to, (v, i) => v.rain * left(i));
-    let warm = sum(o + from, o + to, (v, i) => plus(v.t) * (i - o < 12 ? 1 - frost : 1)) / len + 0.5 * plus(night);
+    let warm = sum(o + from, o + to, (v, i) => plus(v.w) * (i - o < 12 ? 1 - frost : 1)) / len + 0.5 * plus(night);
     let fresh = sum(o, o + 4, v => v.snow);
     for (let k = 1, q = 0.5; k <= 3; k++, q /= 2) {
       const d = o - 24 * k;
       rain += q * Math.min(10, sum(d, d + 24, v => v.rain));
-      warm += q * sum(d + from, d + to, v => plus(v.t)) / len;
+      warm += q * sum(d + from, d + to, v => plus(v.w)) / len;
       fresh += q * sum(d, d + 24, v => v.snow);
     }
     // Walzen schafft rund 20 cm zwischen 16 und 4 Uhr; was darüber liegt oder später fällt, bleibt liegen
     const loose = Math.max(0, sum(o - 8, o + 4, v => v.snow) - 20) + sum(o + 4, o + from, v => v.snow) + sum(o + from, o + to, (v, i) => v.snow * left(i));
     const p = { rain: -3.5 * Math.min(10, rain), warm: -8 * Math.min(8, warm), fresh: Math.min(7, 0.5 * fresh) * (1 - Math.min(1, warm / 2)), loose: -Math.min(30, loose) };
-    const wet = -(p.rain + p.warm), day = sum(o + from, o + to, v => v.t) / len;
+    const wet = -(p.rain + p.warm), day = sum(o + from, o + to, v => v.w) / len;
     p.zone = wet >= 15 ? (day <= 0 ? 'hart bis eisig' : wet >= 35 ? 'nass und sulzig' : 'weich und feucht')
       : p.loose <= -8 ? 'tief verschneit, nicht gewalzt' : p.fresh >= 2.5 ? 'frisch verschneit' : 'griffig';
     return p;

@@ -2,7 +2,7 @@ const S = require('./score.js'), A = require('assert');
 function wx(f = () => ({})) { const h = { time: [], temperature_2m: [], wet_bulb_temperature_2m: [], precipitation: [], wind_gusts_10m: [], visibility: [], sunshine_duration: [], cloud_cover: [] };
   for (let i = 0; i < 14 * 24; i++) { const d = new Date(Date.UTC(2026, 11, 19, i)).toISOString().slice(0, 16), day = +d.slice(11, 13) >= 8 && +d.slice(11, 13) < 16;
     const x = { t: -5, p: 0, g: 20, v: 20000, s: day ? 3600 : 0, c: 0, ...(f ? f(d) : {}) };
-    h.time.push(d); h.temperature_2m.push(x.t); h.wet_bulb_temperature_2m.push(x.t - 1); h.precipitation.push(x.p); h.wind_gusts_10m.push(x.g); h.visibility.push(x.v); h.sunshine_duration.push(x.s); h.cloud_cover.push(x.c); } return h; }
+    h.time.push(d); h.temperature_2m.push(x.t); h.wet_bulb_temperature_2m.push(x.w ?? x.t - 1); h.precipitation.push(x.p); h.wind_gusts_10m.push(x.g); h.visibility.push(x.v); h.sunshine_duration.push(x.s); h.cloud_cover.push(x.c); } return h; }
 const cfg = S.DEFAULTS, D = '2026-12-28', full = { status: 'open', share: 0.95, totalKm: 100 };
 const run = (rs, f, c = cfg, day = D) => { const w = wx(f), s = S.split(w); return S.scoreDay(rs, { low: w, mid: w, high: w, top: w }, day, c, { low: s, mid: s, high: s }); };
 const on = o => d => d.startsWith(D) ? o : {}, has = (r, k) => r.ko.some(x => x.k === k);
@@ -72,6 +72,8 @@ a = an([.4, .4, .4, .4, .4]); A.equal(a.cause, 'dauerhaft'); A(S.forecastShare(a
 a = an([.3, .33, .36, .4, .45]); A.equal(a.cause, 'aufbau'); A(S.forecastShare(a, '2026-12-26', 20) > .47);
 A.equal(S.forecastShare(an([.9, .9]), '2026-12-28', 20), .9);
 A.deepEqual(S.rank([{ n: 1, r: { closed: true, points: 99, rawTotal: 99 } }, { n: 2, r: { closed: false, points: 20, rawTotal: 20 } }]).map(x => x.n), [2, 1]);
+// Trockene Wärme taut kaum: entscheidend ist die Feuchttemperatur
+A.equal(q(d => d >= y ? { t: 5, w: -1 } : {}), 80); A(q(d => d >= y ? { t: 5, w: 4 } : {}) < 45);
 // Schneehöhe am Berg: gleitender Abzug unter 60 cm, unbekannt ohne Abzug
 for (const [cm, p] of [[150, 0], [60, 0], [50, -5], [45, -7], [40, -10], [30, -15], [20, -20], [5, -20], [null, 0]]) A(run({ status: 'open', share: 1, totalKm: 100, depthCm: cm }).raw.snowPart.depth === p, 'Schneehöhe ' + cm);
 // Seite „Kriterien“ stimmt mit der echten Bewertung überein
