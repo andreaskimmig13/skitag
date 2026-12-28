@@ -121,8 +121,8 @@ A.deepEqual(pr('at/x', 'Damüls - Mellau', '2026-12-27', { a: 70 }), [70, 42.5, 
 A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2026-12-26'), [89, 29, 29]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-01-01'), [71, 23, 23]); A.deepEqual(pr('ch/x', 'Arosa Lenzerheide', '2027-02-01'), [67, 22, 22]);
 { const x = P.price({ key: 'ch/x', name: 'Arosa Lenzerheide' }, '2027-01-09'); A(x.ab && x.a === 35 && x.checked === '26.12.2026'); A.equal(P.price({ key: 'ch/x', name: 'Laax' }, '2026-12-27').checked, '25.12.2026'); }
 // Bedeckt: „trüb“ nur ohne gute Sicht
-{ const C = require('./comment.js'), t = o => { const x = { closed: false, c: { piste: 76, schnee: 55, wetter: 59 }, raw: { zone: { low: 'weich und feucht', mid: 'weich und feucht', high: 'hart bis eisig' }, sunH: 1.3, hours: 7, gust: 20, gust3: 20, share: .61, km: 63, rainH: 0, snowH: 0, rainDay: 0, snowDay: 0, vis: 40000, ...o } }; return C.short(x, {}) + ' | ' + C.long(x, { totalKm: 103 }); };
-  console.log(t({})); A(!/trüb/.test(t({})) && /bewölkt bei guter Sicht \| .*bewölkt bei guter Sicht und es weht/.test(t({}))); for (const o of [{ vis: 5000 }, { vis: null }, { snowDay: 1.5 }]) A(/trüb \| .*trüb/.test(t(o))); A(/trüb bei schlechter Sicht/.test(t({ vis: 800 }))); }
+{ const C = require('./comment.js'), t = o => { const x = { closed: false, c: { piste: 76, schnee: 55, wetter: 59 }, raw: { zone: { low: 'weich und feucht', mid: 'weich und feucht', high: 'hart bis eisig' }, sunH: 1.3, hours: 7, gust: 20, gust3: 20, share: .61, km: 63, rainH: 0, snowH: 0, rainDay: 0, snowDay: 0, fogH: 0, greyVis: 40000, snowPart: { depth: 0 }, ...o } }; return C.short(x, {}) + ' | ' + C.long(x, { totalKm: 103 }); };
+  console.log(t({})); A(!/trüb/.test(t({})) && /bewölkt bei guter Sicht \| .*bewölkt bei guter Sicht und es weht/.test(t({}))); for (const o of [{ greyVis: 5000 }, { greyVis: null }]) A(/trüb \| .*trüb/.test(t(o))); A(/etwas Schneefall \| .*trüb, dazu Schneefall/.test(t({ snowDay: 1.5 }))); A(/trüb bei schlechter Sicht/.test(t({ greyVis: 800 }))); }
 // Pistenpläne: Adresse und Beschriftung
 for (const [cc, n, ms] of [['at', 'Sölden'], ['at', 'Damüls'], ['at', 'Silvretta Montafon'], ['it', 'Kronplatz'], ['it', 'Seiser Alm'], ['ch', 'Grindelwald', 1], ['ch', 'Laax', 1], ['ch', 'Flumserberg', 1], ['ch', 'Arosa Lenzerheide', 1]]) { const x = P.find({ key: cc + '/x', name: n }); A(x.plan.length && x.plan.every(([u, l]) => /^https:/.test(u) && /Pist/.test(l) && !/202[0-5]/.test(l))); A.equal(/^[a-z-]+\/\d{4}$/.test(x.ms || ''), !!ms); }
 // Wettervorhersage in den Details
@@ -166,3 +166,23 @@ console.log('Alle Prüfungen bestanden', Q);
   q = g([H('Arosa', .28), H('Lenzerheide', .72)]); A(q.c.schnee === 60 && /das Gebiet meldet aber/.test(Nn.long(q, {}))); A(g([]).c.schnee === 80 && g([{ good: true, name: 'X', part: .5 }]).raw.report === null);
   { const Fc = require('./forecast.js'), v = Array(72).fill(0); v[30] = 5; A.equal(Fc.daySnow({ start: '2026-12-25', v }, '2026-12-26'), 5); A.equal(Fc.daySnow({ start: '2026-12-25', v }, '2026-12-28'), null); }
   console.log('Verbund ok'); }
+// Kommentare widersprechen sich nicht: viele zufällige Wetterlagen (immer dieselben), kurz, lang und Details gegeneinander
+{ const C = require('./comment.js'); let seed = 7; const R = a => a[Math.floor((seed = seed * 16807 % 2147483647) / 2147483647 * a.length)], n = {};
+  for (let i = 0; i < 3000; i++) {
+    const t0 = R([-14, -6, -1, 2, 5]), g0 = R([10, 30, 42, 50, 62, 75]), pre = R([0, 0, .3, 1]), sunny = R([[1], [1, 1, .6, 0], [0], [0, .3, 1]]), wet = R([[0], [0], [0, 0, .1, .3, 1], [.1]]), far = R([[20000], [200, 700, 1700, 5000, 40000], [200], [700]]);
+    const hrs = Array.from({ length: 24 }, () => ({ s: R(sunny) * 3600, v: R(far), p: R(wet) }));
+    const z = [4, 0, -4, -5].map(d => wx(x => ({ t: t0 + d, g: g0, ...(x.startsWith(D) ? hrs[+x.slice(11, 13)] : { p: pre }) }))), depth = R([25, 50, 90]);
+    const x = S.scoreDay({ ...full, depthCm: depth }, { low: z[0], mid: z[1], high: z[2], top: z[3] }, D, cfg, { low: S.split(z[0]), mid: S.split(z[1]), high: S.split(z[2]) });
+    const w = x.raw, k = C.short(x, {}), l = C.long(x, { totalKm: 100, depthCm: depth }), y = C.sky(w, cfg.skiFrom), sun = w.sunH / w.hours, all = [k, l, y].join(' | ');
+    const no = (name, bad) => { n[name] = (n[name] || 0) + 1; A(!bad, name + ': ' + all); };
+    no('unvollständig', /undefined|NaN|null/.test(all));
+    no('viel Sonne, aber Sichtangabe', sun >= .7 && /Sicht/.test(y + l));
+    no('ganzer Tag Sonne trotz Regen, Schnee oder Nebel', /fast den ganzen Tag/.test(l) && /Regen|Schneefall|Nebel/.test(y + l));
+    no('Regen fehlt', /Regen/.test(y) !== /Regen/.test(l)); no('Regen nur kurz', /Regen/i.test(k) && !/Regen/.test(l));
+    no('Schneefall fehlt', /Schneefall/.test(y) !== /Schneefall/.test(l)); no('Schneefall nur kurz', /Schneefall/i.test(k) && !/Schneefall/.test(l));
+    no('Nebel fehlt', /Nebel/.test(y) !== /Nebel|neblig/.test(l)); no('gute Sicht trotz Nebel', /guter Sicht/.test(k + l) && w.fogH);
+    no('guter Schnee, aber Mangel', /guter Schnee|frischer Schnee/i.test(k) && /nass|eisig|weich|tief|nur/.test(l.split('. ')[1]));
+    no('mäßiger Schnee ohne Grund', /mäßiger Schnee|wenig Schnee/i.test(k) && !/mäßig|nur \d+ cm/.test(l));
+    no('sonnig bei Dauerregen', /sonnig/i.test(k + l) && w.rainH + w.snowH > w.hours / 2); no('sonnig gegen trüb', /sonnig/i.test(k) && /trüb|neblig|bewölkt/.test(l)); no('wenig Wind trotz Abzug', /wenig Wind/.test(l) && w.windLoss >= 1);
+  }
+  console.log('Widerspruchsfrei:', Object.keys(n).length, 'Regeln an 3000 Wetterlagen'); }

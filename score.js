@@ -230,6 +230,9 @@
     raw.rainH = wet.length; raw.rainFrom = wet[0]?.hr ?? null;
     raw.snowH = hours.filter(x => x.rain < 0.2 && x.snow >= 0.5).length;
     raw.fogH = hours.filter(x => x.rain < 0.2 && x.snow < 0.5 && x.vis < 500 && x.sun < 0.5).length;
+    // Sicht nur aus den trockenen, wolkigen Stunden ohne Nebel: In der Sonne sagt der Wert wenig und stammt aus einem anderen Modell als die Sonne
+    const grey = hours.filter(x => x.sun < 0.5 && x.rain < 0.2 && x.snow < 0.5 && x.vis >= 500).map(x => x.vis).sort((a, b) => a - b);
+    raw.greyVis = vis.length && grey.length ? grey[Math.floor(grey.length / 2)] : null;
     raw.gust = noWind ? null : g[0]; raw.gust3 = noWind ? null : g3;
     const base = hours.map(x => hourPoints(x.sun, x.vis, x.rain, x.snow)), windy = hours.map((x, i) => base[i] * windCut(x.gust));
     c.wetter = noWeather ? null : avg(hours.map((x, i) => windy[i] * coldCut(x.t)));
