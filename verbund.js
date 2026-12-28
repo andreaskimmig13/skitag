@@ -1,9 +1,11 @@
 /* Gebiete, die LiftRadar auf mehrere Einträge aufteilt. Die App rechnet sie zu einem Gebiet zusammen.
    Schlüssel = Haupteintrag (von ihm stammen Lage und Schneezustand), teile = Einträge, die dazugezählt werden.
-   Adelboden-Lenk: Adelboden 56 km + Lenk 72 km (Metsch-Bühlberg und Betelberg), keine doppelten Pisten (geprüft 28.12.2026). */
+   Adelboden-Lenk: Adelboden 56 km + Lenk 72 km (Metsch-Bühlberg und Betelberg), keine doppelten Pisten (geprüft 28.12.2026).
+   Arosa Lenzerheide: Lenzerheide 163 km + Arosa 63 km = 226 km, 43 Anlagen; offiziell 225 km und 43 Anlagen (geprüft 28.12.2026). */
 (function (root) {
   'use strict';
-  const LIST = { 'ch/adelboden': { name: 'Adelboden-Lenk', alt: 'Adelboden', teile: ['ch/lenk'] } };
+  const LIST = { 'ch/adelboden': { name: 'Adelboden-Lenk', alt: ['Adelboden', 'Lenk'], teile: ['ch/lenk'] },
+    'ch/lenzerheide': { name: 'Arosa Lenzerheide', alt: ['Arosa', 'Lenzerheide'], teile: ['ch/arosa'] } };
   const keys = k => [k, ...(LIST[k]?.teile || [])];
   // Summe nur, wenn alle Teile einen Wert haben: lieber eine Lücke als eine halbe Zahl
   const sum = a => a.every(v => v != null) ? Math.round(a.reduce((x, y) => x + y, 0) * 10) / 10 : null;
@@ -12,10 +14,16 @@
   const open = (r, v) => v ?? (r.status === 'closed' ? 0 : null);
   const status = l => ['open', 'no_report'].find(s => l.some(r => r.status === s)) || l[0].status;
 
+  // Schneeangaben: Haupteintrag, Lücken aus den Teilen. Schneezustand und Text stammen immer aus derselben Meldung
+  function snow(l) {
+    const out = Object.assign({}, ...l.map(r => Object.fromEntries(Object.entries(r.snow || {}).filter(e => e[1] != null))).reverse()), c = l.find(r => r.snow?.condition_type);
+    if (c) { out.condition_type = c.snow.condition_type; out.condition = c.snow.condition ?? null; }
+    return out;
+  }
   function report(l) {
     if (l.length === 1) return l[0];
     const on = l.filter(r => r.status === 'open'), t = on.length ? on : l;
-    return { ...l[0], status: status(l),
+    return { ...l[0], status: status(l), snow: snow(l),
       slopes: { open_km: sum(l.map(r => open(r, r.slopes?.open_km))), total_km: sum(l.map(r => r.slopes?.total_km)), open: sum(l.map(r => open(r, r.slopes?.open))), total: sum(l.map(r => r.slopes?.total)),
         open_km_estimated: l.some(r => r.slopes?.open_km_estimated) },
       lifts: { open: sum(l.map(r => open(r, r.lifts?.open))), total: sum(l.map(r => r.lifts?.total)) },
@@ -52,6 +60,14 @@
       return { ...r, name: LIST[r.key].name, totalKm: p.every(Boolean) ? sum(p.map(x => x.totalKm)) : null, find: p.filter(Boolean).map(x => x.find).join(' ') };
     });
   }
-  const api = { LIST, keys, report, details, history, index };
+  // Gespeicherte Favoriten: Teile auf den Haupteintrag umstellen, doppelte zusammenlegen. Eigene Namen und Preise bleiben
+  function favs(l) {
+    const main = k => Object.keys(LIST).find(m => LIST[m].teile.includes(k));
+    return l.filter(f => !main(f.key) || !l.some(x => x.key === main(f.key))).map(f => {
+      const key = main(f.key) || f.key, v = LIST[key];
+      return v ? { ...f, key, name: v.alt.includes(f.name) ? v.name : f.name } : f;
+    }).filter((f, i, a) => a.findIndex(x => x.key === f.key) === i);
+  }
+  const api = { LIST, keys, report, details, history, index, favs };
   if (typeof module !== 'undefined') module.exports = api; else root.Verbund = api;
 })(typeof window !== 'undefined' ? window : globalThis);

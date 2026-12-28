@@ -36,7 +36,7 @@ const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt'
 const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
   reports: store.get('reports', {}), wx: (w => w && w.v === 3 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
   maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null, fx: store.get('fx', null), depths: store.get('depths', null) };
-for (const f of st.favs) if (Verbund.LIST[f.key]?.alt === f.name) f.name = Verbund.LIST[f.key].name; // früher einzeln gespeicherte Gebiete
+st.favs = Verbund.favs(st.favs); // früher einzeln gespeicherte Gebiete
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
