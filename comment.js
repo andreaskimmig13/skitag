@@ -63,7 +63,9 @@
     if (n.so != null && n.st) a.push(`${n.so} von ${n.st} Pisten`);
     else if (rs.openKm != null && rs.totalKm) a.push(`${rs.est ? 'geschätzt ' : ''}${num(rs.openKm)} von ${num(rs.totalKm)} km Pisten`);
     const miss = n.lt && !(n.so != null && n.st) ? ' Die Anzahl der offenen Pisten meldet das Gebiet nicht.' : '';
-    return a.length ? `Offen sind ${and(a)} (${rs.from}).${miss}` : `Zahlen zu Liften und Pisten fehlen (${rs.from}).`;
+    const p = rs.prep, b = p ? [p.lifts && `${p.lifts} ${p.lifts === 1 ? 'Liftanlage' : 'Liftanlagen'}`, p.slopes && `${p.slopes} ${p.slopes === 1 ? 'Piste' : 'Pisten'}`].filter(Boolean) : [];
+    const more = b.length ? ` Weitere ${and(b)} waren da noch in Vorbereitung und zählen als voraussichtlich offen.` : '';
+    return a.length ? `Offen sind ${and(a)} (${rs.from}).${more}${miss}` : `Zahlen zu Liften und Pisten fehlen (${rs.from}).`;
   }
 
   // Meldung des Gebiets, wenn sie in die Schneepunkte eingeht; „aber“, wenn sie der Rechnung widerspricht

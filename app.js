@@ -87,9 +87,10 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key], keys = Verbund.keys(f.key);
-  if (f.key.startsWith('x/') || (old && old.v === 2 && (old.parts || 1) === keys.length && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.local !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && (old.parts || 1) === keys.length && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.local !== undefined && old.prep !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
   const each = (a, b, opt) => Promise.all(keys.map(k => { const g = getJson(LR + a + k + b); return opt ? g.catch(() => null) : g; }));
-  const [r, d, hi] = await Promise.all([each('json/', '.json').then(Verbund.report), each('json/', '.details.json', 1).then(Verbund.details), each('history/', '.json', 1).then(Verbund.history)]);
+  const [rr, dd, hi] = await Promise.all([each('json/', '.json'), each('json/', '.details.json', 1), each('history/', '.json', 1).then(Verbund.history)]);
+  const r = Verbund.report(rr), d = Verbund.details(dd);
   if (keys.length > 1 && r.slopes.total_km && f.totalKm !== r.slopes.total_km) { f.totalKm = r.slopes.total_km; saveFavs(); }
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
   const seen = r.lifts_updated_at || r.status_from || r.fetched_at, total = r.slopes?.total_km;
@@ -110,7 +111,7 @@ async function loadReport(f) {
   st.reports[f.key] = { v: 2, parts: keys.length, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
-    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall, local: r.local || Verbund.local([r]),
+    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall, local: r.local || Verbund.local([r]), prep: Verbund.prep(rr, dd),
     blue: (!d && old?.blue) || Blue.share(d, r),
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
@@ -242,11 +243,14 @@ function resortState(f, h) {
   // „seen“ ist die letzte Änderung, nicht die letzte Abfrage: Abfrage höchstens 3 Tage alt, letzte Änderung höchstens 14
   const age = t => Date.now() - new Date(t);
   if (!r || r.v !== 2 || r.status === 'no_report' || age(r.fetched || r.seen) > 72 * HOUR || age(r.seen) > 14 * 24 * HOUR) return { status: 'unknown', from: 'keine aktuelle Meldung' };
-  const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
+  // Meldung von vor Betriebsbeginn: ab 9 Uhr zählt mit, was „in Vorbereitung“ war
+  const p = r.prep && r.share != null && Date.now() >= r.prep.from ? r.prep : null, share = p ? Math.min(1, r.share + p.share) : r.share;
+  const hist = p ? r.hist.map((x, i) => i === r.hist.length - 1 ? { ...x, share } : x) : r.hist;
+  const o = r.status === 'open' && hist.length && share != null ? S.analyseOpening(hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
-  return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), est: r.est, seen: r.seen,
+  return { status: r.status, share, prep: p, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), est: r.est, seen: r.seen,
     report: localOf(r).filter(x => S.dayDiff(dayOf(x.at), days[0]) <= 1).map(x => { const y = S.snowReport(x.type, x.text); return y && { ...y, name: x.name, part: x.part, at: x.at }; }).filter(Boolean), // Schneezustand nur von heute oder gestern
-    from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
+    from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}${p ? ', vor Betriebsbeginn' : ''}` };
 }
 function evaluate(f) {
   const h = st.wx?.data[f.key];

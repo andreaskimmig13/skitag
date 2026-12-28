@@ -165,6 +165,12 @@ console.log('Alle Prüfungen bestanden', Q);
   let q = g([H('Arosa', 63 / 226)]); A(q.c.schnee === 74 && q.raw.snowPart.report === -6 && /in Arosa überwiegend harter Schnee gemeldet/i.test(Nn.short(q, {})) && /, Arosa meldet aber überwiegend harten Schnee\./.test(Nn.long(q, {})), Nn.long(q, {}));
   q = g([H('Arosa', .28), H('Lenzerheide', .72)]); A(q.c.schnee === 60 && /das Gebiet meldet aber/.test(Nn.long(q, {}))); A(g([]).c.schnee === 80 && g([{ good: true, name: 'X', part: .5 }]).raw.report === null);
   { const Fc = require('./forecast.js'), v = Array(72).fill(0); v[30] = 5; A.equal(Fc.daySnow({ start: '2026-12-25', v }, '2026-12-26'), 5); A.equal(Fc.daySnow({ start: '2026-12-25', v }, '2026-12-28'), null); }
+  // Meldung von vor Betriebsbeginn (Andermatt, 28.12.2026): „in Vorbereitung“ zählt ab 9 Uhr mit
+  { const L = (o, p, c) => [...Array(o).fill('open'), ...Array(p).fill('preparation'), ...Array(c).fill('closed')].map(status => ({ status })), m = { status: 'open', lifts_updated_at: '2026-12-28T06:46:48+01:00', lifts: { open: 24, total: 34 }, slopes: { open: 39, total: 83, open_km: 93.1, total_km: 180 } }, d = { lifts: L(24, 5, 5), slopes: L(39, 16, 28) };
+    const p = V.prep([m], [d]); A(p.lifts === 5 && p.slopes === 16 && Math.abs(p.share - 16 / 83) < 1e-9 && Math.abs(p.from - Date.parse('2026-12-28T09:00:00+01:00')) < 6e4);
+    A.equal(V.prep([{ ...m, lifts_updated_at: '2026-12-28T09:10:00+01:00' }], [d]), null); A.equal(V.prep([m], [null]), null); A.equal(V.prep([m], [{ lifts: L(20, 5, 9), slopes: L(30, 16, 37) }]), null); A.equal(V.prep([{ ...m, status: 'closed' }], [d]), null);
+    A(Math.abs(V.prep([m, { ...m, lifts_updated_at: '2026-12-28T09:30:00+01:00' }], [d, d]).share - 8 / 83) < 1e-9);
+    A.equal(Nn.reported({ count: { lo: 24, lt: 34, so: 39, st: 83 }, prep: p, from: 'Meldung vom 28.12., 06:46, vor Betriebsbeginn' }), 'Offen sind 24 von 34 Liftanlagen und 39 von 83 Pisten (Meldung vom 28.12., 06:46, vor Betriebsbeginn). Weitere 5 Liftanlagen und 16 Pisten waren da noch in Vorbereitung und zählen als voraussichtlich offen.'); }
   console.log('Verbund ok'); }
 // Kommentare widersprechen sich nicht: viele zufällige Wetterlagen (immer dieselben), kurz, lang und Details gegeneinander
 { const C = require('./comment.js'); let seed = 7; const R = a => a[Math.floor((seed = seed * 16807 % 2147483647) / 2147483647 * a.length)], n = {};

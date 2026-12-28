@@ -73,6 +73,21 @@
       return v ? { ...f, key, name: v.alt.includes(f.name) ? v.name : f.name } : f;
     }).filter((f, i, a) => a.findIndex(x => x.key === f.key) === i);
   }
-  const api = { LIST, keys, local, report, details, history, index, favs };
+  // Meldung von vor Betriebsbeginn (9 Uhr): Was dann „in Vorbereitung“ war, gilt danach als voraussichtlich offen.
+  // Nur wenn Einzelliste und Meldung zusammenpassen. share = zusätzlicher Anteil am Gebiet, from = ab wann er zählt
+  const START = 9, clock = t => new Date(t).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' });
+  function prep(l, det) {
+    const km = l.map(r => r.slopes?.total_km), all = sum(km), n = (a, s) => (a || []).filter(x => x.status === s).length, out = { lifts: 0, slopes: 0, share: 0, from: 0 };
+    l.forEach((r, i) => {
+      const t = r.lifts_updated_at, d = det?.[i], h = t ? clock(t) : ''; if (r.status !== 'open' || !d || !h || +h.slice(11, 13) >= START) return;
+      const p = n(d.slopes, 'preparation'), a = n(d.lifts, 'preparation'), part = l.length === 1 ? 1 : all ? km[i] / all : 1 / l.length;
+      const okS = r.slopes?.open != null && r.slopes.total && n(d.slopes, 'open') === r.slopes.open, okL = r.lifts?.open != null && r.lifts.total && n(d.lifts, 'open') === r.lifts.open;
+      if (okL) out.lifts += a;
+      if (okS) { out.slopes += p; out.share += p / r.slopes.total * part; } else if (okL && r.slopes?.open == null && r.slopes?.open_km == null) out.share += a / r.lifts.total * part;
+      out.from = Math.max(out.from, +new Date(t) + ((START - h.slice(11, 13)) * 60 - h.slice(14, 16)) * 6e4);
+    });
+    return out.share ? out : null;
+  }
+  const api = { LIST, keys, prep, local, report, details, history, index, favs };
   if (typeof module !== 'undefined') module.exports = api; else root.Verbund = api;
 })(typeof window !== 'undefined' ? window : globalThis);
