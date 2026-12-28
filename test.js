@@ -146,3 +146,13 @@ for (const [cc, n, ms] of [['at', 'Sölden'], ['at', 'Damüls'], ['at', 'Silvret
 console.log('Alle Prüfungen bestanden', Q);
 // Täglicher Abgleich schreibt alte und neue Schneerechnung
 { const Ab = require('./abgleich/abgleich.js'), w = wx(), z = Ab.row({ country: 'at', id: 'x', snow: {} }, [1, 2, 3], [w, w, w], '2026-12-26').split(','); A.equal(z.length, Ab.HEAD.split(',').length); A.deepEqual(z.slice(-3), ['80', '80', '80']); console.log('Abgleich ok'); }
+// Zusammengerechnete Gebiete (Zahlen von LiftRadar, 27.12.2026)
+{ const V = require('./verbund.js'), a = { status: 'open', slopes: { open_km: 38.3, total_km: 56, open: 29, total: 40, open_km_estimated: false }, lifts: { open: 11, total: 12 }, fetched_at: '2026-12-27T13:41:51+01:00', lifts_updated_at: '2026-12-27T13:30:00+01:00', snow: { condition_type: 'powder' } };
+  const b = { status: 'open', slopes: { open_km: 64, total_km: 72, open: 34, total: 39, open_km_estimated: true }, lifts: { open: 18, total: 18 }, fetched_at: '2026-12-27T13:41:52+01:00', lifts_updated_at: '2026-12-27T12:30:00+01:00' }, r = V.report([a, b]);
+  A.deepEqual(r.slopes, { open_km: 102.3, total_km: 128, open: 63, total: 79, open_km_estimated: true }); A.deepEqual(r.lifts, { open: 29, total: 30 });
+  A(r.snow.condition_type === 'powder' && r.lifts_updated_at === b.lifts_updated_at && V.report([a]) === a);
+  const c = V.report([a, { ...b, status: 'closed', slopes: { total_km: 72 }, lifts: {} }]); A(c.status === 'open' && c.slopes.open_km === 38.3 && c.slopes.total_km === 128); A.equal(V.report([a, { ...b, status: 'no_report', slopes: {} }]).slopes.open_km, null);
+  const h = (time, km) => ({ runs: { time, status: km.map(() => 'open'), slopes_open_km: km } }), x = V.history([h(['2026-12-25T09:00:00+01:00', '2026-12-27T09:00:00+01:00'], [10, 38.3]), h(['2026-12-26T09:00:00+01:00', '2026-12-27T09:00:00+01:00'], [50, 64])]).runs;
+  A.deepEqual(x.slopes_open_km, [60, 102.3]); A.equal(x.time.length, 2); A.equal(V.history([h([], []), null]), null);
+  const d = V.details([{ slopes: [1], bottom: { elevation_m: 1300 }, top: { elevation_m: 2200 } }, { slopes: [2, 3], bottom: { elevation_m: 1070 }, top: { elevation_m: 2100 } }]); A(d.slopes.length === 3 && d.bottom.elevation_m === 1070 && d.top.elevation_m === 2200); A.equal(V.details([{}, null]), null);
+  const i = V.index([{ key: 'ch/adelboden', totalKm: 56, find: 'adelboden' }, { key: 'ch/lenk', totalKm: 72, find: 'lenk' }, { key: 'ch/laax', totalKm: 1 }]); A(i.length === 2 && i[0].totalKm === 128 && /lenk/.test(i[0].find) && i[0].name === 'Adelboden-Lenk'); console.log('Verbund ok'); }

@@ -36,6 +36,7 @@ const QUICK = ['de/feldberg', 'x/seibelseckle', 'x/mehliskopf', 'de/unterstmatt'
 const st = { tab: 'rang', day: 1, open: null, favs: store.get('favs', []), cfg: mergeCfg(store.get('cfg')), index: null, indexAt: null,
   reports: store.get('reports', {}), wx: (w => w && w.v === 3 ? w : null)(store.get('wx', null)), err: [], busy: false, q: '',
   maxH: store.get('maxH', 0), start: store.get('start', null), drive: store.get('drive', null), hits: null, fx: store.get('fx', null), depths: store.get('depths', null) };
+for (const f of st.favs) if (Verbund.LIST[f.key]?.alt === f.name) f.name = Verbund.LIST[f.key].name; // früher einzeln gespeicherte Gebiete
 let days = [];
 
 /* ---------- Datum: immer mitteleuropäische Zeit ---------- */
@@ -59,9 +60,9 @@ let indexJob = null;
 function loadIndex() {
   if (st.index && Date.now() - st.indexAt < HOUR) return Promise.resolve();
   return indexJob ||= getJson(LR + 'json/index.json').then(j => {
-    st.index = j.resorts.map(r => ({ key: r.country + '/' + r.id, name: r.name, region: r.region, country: r.country,
+    st.index = Verbund.index(j.resorts.map(r => ({ key: r.country + '/' + r.id, name: r.name, region: r.region, country: r.country,
       lat: r.location?.lat, lon: r.location?.lon, status: r.status, totalKm: r.slopes?.total_km,
-      find: norm([r.name, r.region, ...(r.aliases || [])].join(' ')) })).filter(r => r.lat != null);
+      find: norm([r.name, r.region, ...(r.aliases || [])].join(' ')) })).filter(r => r.lat != null));
     st.indexAt = Date.now();
   }).finally(() => { indexJob = null; });
 }
@@ -85,10 +86,11 @@ function lowClosed(d) {
 const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (f.top - f.bottom) * q));
 
 async function loadReport(f) {
-  const old = st.reports[f.key];
-  if (f.key.startsWith('x/') || (old && old.v === 2 && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
-  const [r, d, hi] = await Promise.all([getJson(LR + 'json/' + f.key + '.json'),
-    getJson(LR + 'json/' + f.key + '.details.json').catch(() => null), getJson(LR + 'history/' + f.key + '.json').catch(() => null)]);
+  const old = st.reports[f.key], keys = Verbund.keys(f.key);
+  if (f.key.startsWith('x/') || (old && old.v === 2 && (old.parts || 1) === keys.length && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  const each = (a, b, opt) => Promise.all(keys.map(k => { const g = getJson(LR + a + k + b); return opt ? g.catch(() => null) : g; }));
+  const [r, d, hi] = await Promise.all([each('json/', '.json').then(Verbund.report), each('json/', '.details.json', 1).then(Verbund.details), each('history/', '.json', 1).then(Verbund.history)]);
+  if (keys.length > 1 && r.slopes.total_km && f.totalKm !== r.slopes.total_km) { f.totalKm = r.slopes.total_km; saveFavs(); }
   if (!f.own && d) { const p = slopeHeights(d); if (p && String(p) !== String(f.pist)) { f.pist = p; saveFavs(); } }
   const seen = r.lifts_updated_at || r.status_from || r.fetched_at, total = r.slopes?.total_km;
   // je Tag der letzte Stand der vergangenen Woche
@@ -105,7 +107,7 @@ async function loadReport(f) {
   const cd = dayOf(r.status_from || r.fetched_at);
   const hist = Object.keys(per).filter(x => x < cd).sort().map(day => ({ day, share: per[day] }));
   if (now != null) hist.push({ day: cd, share: now });
-  st.reports[f.key] = { v: 2, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
+  st.reports[f.key] = { v: 2, parts: keys.length, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
     depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
@@ -471,7 +473,7 @@ async function addFav(key) {
     else {
       await loadIndex();
       const r = st.index.find(i => i.key === key); if (!r) throw 0;
-      let d = null; try { d = await getJson(LR + 'json/' + key + '.details.json'); } catch { /* Höhen fehlen */ }
+      let d = null; try { d = Verbund.details(await Promise.all(Verbund.keys(key).map(k => getJson(LR + 'json/' + k + '.details.json')))); } catch { /* Höhen fehlen */ }
       const b = d?.bottom?.elevation_m, t = d?.top?.elevation_m, ok = b != null && t != null && t > b;
       let e = null;
       if (!ok) { try { e = (await getJson(`https://api.open-meteo.com/v1/elevation?latitude=${r.lat}&longitude=${r.lon}`)).elevation[0]; } catch { e = 1200; } }
