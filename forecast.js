@@ -30,6 +30,11 @@
     while ((s = sum(d)) != null && s >= MIN) { cm += s; start = d; d = add(d, -1); }
     return { start, end, cm };
   }
+  // Berechneter Neuschnee eines ganzen Tages in cm, null außerhalb der Daten
+  function daySnow(x, day) {
+    const n = Math.round((Date.parse(day) - Date.parse(x.start)) / 864e5) * 24;
+    return n < 0 || n + 24 > x.v.length ? null : x.v.slice(n, n + 24).reduce((s, y) => s + (y || 0), 0);
+  }
   // Sonnenstunden je Wettermodell zur Skizeit. Nur bei großer Uneinigkeit [kleinster, größter] Wert, sonst null
   // x: {start, m: [Minuten Sonne je Stunde, eine Liste pro Modell]}, own: Wert, mit dem die App rechnet
   function sunRange(x, day, from, to, own) {
@@ -46,6 +51,6 @@
       return v.length ? Math.min(...v) * 60 : own;
     });
   }
-  const api = { span, mean, lastSnow, sunRange, leastSun };
+  const api = { MIN, span, mean, lastSnow, daySnow, sunRange, leastSun };
   if (typeof module !== 'undefined') module.exports = api; else root.Forecast = api;
 })(typeof window !== 'undefined' ? window : globalThis);

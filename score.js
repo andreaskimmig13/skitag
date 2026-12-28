@@ -83,6 +83,15 @@
     return depth >= 60 && base < 60 ? Math.min(10, 60 - base) : 0;
   }
 
+  /* Zusammengerechnete Gebiete: eine Meldung je Ort {…, name, part}, part = Anteil an den Pistenkilometern (Vorgabe von Andreas, 28.12.2026).
+     Jede Meldung zählt nur mit diesem Anteil. Im Text steht die mit der größten Wirkung, ohne Ortsnamen, wenn sie für das ganze Gebiet gilt. */
+  function reportSum(rep, base, depth) {
+    const l = [].concat(rep || []).map(x => ({ x, n: reportPoints(x, base, depth) * (x.part ?? 1) })).filter(y => y.n), p = Math.round(l.reduce((a, y) => a + y.n, 0)) || 0;
+    if (!p) return [0, null];
+    const top = l.reduce((a, y) => Math.abs(y.n) > Math.abs(a.n) ? y : a).x, same = l.filter(y => y.x.good === top.good && y.x.word === top.word).map(y => y.x);
+    return [p, !top.name ? top : { ...top, name: same.reduce((a, x) => a + x.part, 0) > 0.99 ? null : same.map(x => x.name).join(' und '), many: same.length > 1 }];
+  }
+
   /* Wetterpunkte einer Skistunde: Sonne 100, bedeckt 20 bis 50 je nach Sicht (1 bis 10 km), dazwischen anteilig.
      Regen, Schneefall ab 0,5 cm und Nebel (Sicht unter 500 m) 0. */
   function hourPoints(sun, vis, rain, snow) {
@@ -202,8 +211,7 @@
     for (const z in W) { const p = snowDay(series[z], o0, cfg.skiFrom, cfg.skiTo); raw.zone[z] = p.zone; for (const k in part) part[k] += W[z] * p[k]; }
     for (const k in part) part[k] = Math.round(part[k]) || 0; // ganze Punkte, damit die Rechnung in den Details aufgeht
     part.depth = rs.depthCm != null ? Math.round(lerp(rs.depthCm, DEPTH_CUT)) || 0 : 0;
-    part.report = reportPoints(rs.report, 80 + Object.values(part).reduce((a, b) => a + b, 0), rs.depthCm);
-    raw.report = part.report ? rs.report : null;
+    [part.report, raw.report] = reportSum(rs.report, 80 + Object.values(part).reduce((a, b) => a + b, 0), rs.depthCm);
     raw.snowPart = part;
     raw.rain48 = sum(range(start - 48, start), i => series.mid[i].rain);
     c.schnee = noSnow ? null : clamp(80 + Object.values(part).reduce((a, b) => a + b, 0), 10, 100);

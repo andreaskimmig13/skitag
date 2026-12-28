@@ -87,7 +87,7 @@ const heights = f => f.pist || [0.4, 0.67, 0.9].map(q => Math.round(f.bottom + (
 
 async function loadReport(f) {
   const old = st.reports[f.key], keys = Verbund.keys(f.key);
-  if (f.key.startsWith('x/') || (old && old.v === 2 && (old.parts || 1) === keys.length && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
+  if (f.key.startsWith('x/') || (old && old.v === 2 && (old.parts || 1) === keys.length && old.valley !== undefined && old.count !== undefined && old.blue !== undefined && old.condText !== undefined && old.local !== undefined && old.fetched && Date.now() - old.at < HOUR)) return;
   const each = (a, b, opt) => Promise.all(keys.map(k => { const g = getJson(LR + a + k + b); return opt ? g.catch(() => null) : g; }));
   const [r, d, hi] = await Promise.all([each('json/', '.json').then(Verbund.report), each('json/', '.details.json', 1).then(Verbund.details), each('history/', '.json', 1).then(Verbund.history)]);
   if (keys.length > 1 && r.slopes.total_km && f.totalKm !== r.slopes.total_km) { f.totalKm = r.slopes.total_km; saveFavs(); }
@@ -110,7 +110,7 @@ async function loadReport(f) {
   st.reports[f.key] = { v: 2, parts: keys.length, at: Date.now(), status: r.status, seen, fetched: r.fetched_at, website: r.website, hist, low: lowClosed(d),
     openKm: r.slopes?.open_km, totalKm: total, est: r.slopes?.open_km_estimated, share: now,
     count: { lo: r.lifts?.open ?? null, lt: r.lifts?.total ?? null, so: r.slopes?.open ?? null, st: r.slopes?.total ?? null },
-    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall,
+    depth: r.snow?.mountain_cm, valley: r.snow?.valley_cm ?? null, cond: r.snow?.condition_type, condText: r.snow?.condition ?? null, aval: r.avalanche?.danger_level, snowed: r.snow?.last_snowfall, local: r.local || Verbund.local([r]),
     blue: (!d && old?.blue) || Blue.share(d, r),
     src: (r.source_details?.conditions || []).filter(x => x.attribution_required !== false).map(x => x.url) };
 }
@@ -233,6 +233,8 @@ async function refresh(force) {
 }
 
 /* ---------- Bewertung ---------- */
+// Meldungen je Ort; ältere gespeicherte Berichte kennen nur eine
+const localOf = r => r.local || [{ name: null, part: 1, type: r.cond, text: r.condText, snowed: r.snowed, at: r.seen }];
 function resortState(f, h) {
   const r = st.reports[f.key], m = f.manual;
   if (m && Date.now() - m.at < 48 * HOUR) return { status: m.status, share: m.status === 'open' && f.totalKm ? m.openKm / f.totalKm : null, totalKm: f.totalKm, openKm: m.openKm,
@@ -243,7 +245,7 @@ function resortState(f, h) {
   const o = r.status === 'open' && r.hist.length && r.share != null ? S.analyseOpening(r.hist, h) : null;
   if (o) o.aval = Number(r.aval) || 0;
   return { status: r.status, share: r.share, totalKm: r.totalKm ?? f.totalKm, opening: o, low: r.low, count: r.count, openKm: r.openKm, ...depthOf(f, r), est: r.est, seen: r.seen,
-    report: S.dayDiff(dayOf(r.seen), days[0]) <= 1 ? S.snowReport(r.cond, r.condText) : null, // Schneezustand nur von heute oder gestern
+    report: localOf(r).filter(x => S.dayDiff(dayOf(x.at), days[0]) <= 1).map(x => { const y = S.snowReport(x.type, x.text); return y && { ...y, name: x.name, part: x.part, at: x.at }; }).filter(Boolean), // Schneezustand nur von heute oder gestern
     from: age(r.seen) > 72 * HOUR ? `Abgefragt am ${when(r.fetched)}, seit ${wd(dayOf(r.seen), { day: 'numeric', month: 'numeric' })} unverändert` : `Meldung vom ${when(r.seen)}` };
 }
 function evaluate(f) {
@@ -359,9 +361,16 @@ function cardBody(f, r, rs, t) {
 }
 // Schneerechnung zum Nachvollziehen, z. B. „80 − 14 Regen − 12 Wärme = 54 Punkte“
 function snowSum(r) {
-  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee', report: r.raw.report?.good ? 'Pulver gemeldet' : `${r.raw.report?.most}${r.raw.report?.word} gemeldet` };
+  const p = r.raw.snowPart, N = { rain: 'Regen', warm: 'Wärme', fresh: 'Neuschnee', loose: 'nicht gewalzt', depth: 'wenig Schnee', report: (r.raw.report?.good ? 'Pulver gemeldet' : `${r.raw.report?.most}${r.raw.report?.word} gemeldet`) + (r.raw.report?.name ? ` (nur ${r.raw.report.name})` : '') };
   const l = Object.keys(N).filter(k => p[k]).map(k => `${p[k] < 0 ? '−' : '+'} ${Math.abs(p[k])} ${N[k]}`), sum = 80 + Object.values(p).reduce((a, b) => a + b, 0);
   return l.length ? `Rechnung: 80 ${l.join(' ')} = ${sum < 10 ? 'unter 10, gewertet als 10' : Math.min(100, sum)} Punkte.` : 'Rechnung: 80 Punkte, nichts abzuziehen.';
+}
+// Herkunft und Zeit der Schneemeldung. Eine eigene Uhrzeit für den Schnee gibt es nicht, es ist die des Pistenberichts
+function snowSource(f, r) {
+  const rep = st.reports[f.key]; if (!r.raw.report || !rep) return '';
+  const l = localOf(rep), one = x => `${x.name || 'Das Gebiet'} meldet ${x.y.good ? 'Pulver' : x.y.most + x.y.word + 'en Schnee'} (Bericht vom ${when(x.at)}${x.name ? `, ${Math.round(x.part * 100)} % der Pistenkilometer` : ''}).`;
+  const on = l.map(x => ({ ...x, y: S.dayDiff(dayOf(x.at), days[0]) <= 1 ? S.snowReport(x.type, x.text) : null })), no = on.filter(x => !x.y && x.name);
+  return ' ' + on.filter(x => x.y).map(one).join(' ') + (no.length ? ` Für ${no.map(x => x.name).join(' und ')} liegt keine eindeutige Meldung vor, dort zählt nur die Rechnung.` : '');
 }
 const cut = w => { const l = [[w.windLoss, 'starker Wind'], [w.coldLoss, 'große Kälte']].filter(x => Math.round(x[0]) >= 1).map(x => `${x[1]} ${Math.round(x[0])}`); return l.length ? ` Abzug in Punkten: ${l.join(', ')}.` : ''; };
 function reasons(f, r, rs) {
@@ -369,7 +378,7 @@ function reasons(f, r, rs) {
   const vis = w.vis == null ? 'unbekannt' : w.vis >= 1000 ? km(w.vis / 1000) + ' km' : Math.round(w.vis / 10) * 10 + ' m';
   return {
     piste: r.c.piste == null ? `Nicht bewertet: ${rs.from}.` : st.day === 0 ? `${Notes.reported(rs)} ${w.isForecast ? `Die Meldung ist nicht von heute. Für die Punkte rechnet die App mit ${S.pts(w.share * 100)} % offenen Pisten.` : `Für die Punkte zählt der offene Anteil: ${S.pts(w.share * 100)} %, ab 80 % gibt es volle Punkte.`} ${whyClosed(rs)?.text || ''}` : `${w.isForecast ? 'Erwartet: ' : ''}${S.pts(w.share * 100)} % offen${w.km != null ? `, rund ${w.km < 10 ? km(w.km) : Math.round(w.km)} von ${km(rs.totalKm)} km` : ''}. ${w.isForecast ? `Zuletzt gemeldet: ${S.pts(rs.opening.cur * 100)} %. ` : ''}${rs.from}. ${whyClosed(rs)?.text || ''}${w.early ? ' Auch davor war wenig offen, vermutlich fehlt Schnee oder die Saison beginnt erst.' : ''}${w.unsure ? ` Wie schnell wieder geöffnet wird, ist unsicher.${rs.opening.aval >= 4 ? ` Wegen Lawinenstufe ${rs.opening.aval} rechnet die App mit einem Tag Verzögerung.` : ''}` : ''}`,
-    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ${snowSum(r)}${rs.depthCm != null ? ` Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}.` : ''}`,
+    schnee: r.c.schnee == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${w.zone.low === w.zone.high && w.zone.mid === w.zone.low ? 'Voraussichtlich ' + w.zone.mid : `Unten ${w.zone.low}, Mitte ${w.zone.mid}, oben ${w.zone.high}`}. ${snowSum(r)}${snowSource(f, r)}${rs.depthCm != null ? ` Schneehöhe ${rs.valleyCm != null ? `Tal ${rs.valleyCm} cm, ` : ''}Berg ${rs.depthCm} cm${rs.depthSrc ? ` (${rs.depthSrc})` : ''}.` : ''}`,
     wetter: r.c.wetter == null ? 'Nicht bewertet: Wetterdaten fehlen.' : `${km(w.sunH)} von ${w.hours} h Sonne${w.rainH ? `, ${w.rainH} h Regen${w.rainFrom > st.cfg.skiFrom ? ` (ab ${w.rainFrom} Uhr)` : ''}` : ''}${w.snowH ? `, ${w.snowH} h Schneefall` : ''}${w.fogH ? `, ${w.fogH} h Nebel` : ''}. Sicht meist ${vis}, ${Math.round(w.temp)} °C auf Pistenmitte, Böen bis ${Math.round(w.gust)} km/h am Berg.${cut(w)}${st.wx.sun?.[f.key] ? '' : ' Die Sonne stammt nur aus einem Wettermodell und ist deshalb unsicherer.'}`
   };
 }
@@ -380,11 +389,13 @@ function weatherDetail(f, r, rs) {
   const two = (a, u, g) => !a ? 'unbekannt' : g(a[0]) === g(a[1]) ? `${g(a[0])} ${u}` : `${g(a[0])} bis ${g(a[1])} ${u}`;
   const snow = !x ? 'unbekannt' : !s ? 'keiner in den letzten 14 Tagen' : `${s.start === s.end ? dm(s.end) : `${dm(s.start)} bis ${dm(s.end)}`}, ca. ${Math.round(s.cm)} cm`;
   const part = s && s.end >= days[0] ? (s.start > days[0] ? ' Der Schneefall ist vorhergesagt.' : ' Der Schneefall ist teilweise vorhergesagt.') : '';
-  const rep = st.reports[f.key]?.snowed;
+  // Gemeldeter Schneefall: jüngste Angabe der Orte, mit Hinweis, wenn die Wetterdaten sie nicht bestätigen
+  const rp = st.reports[f.key], sn = (rp ? localOf(rp) : []).filter(y => /^\d{4}-\d\d-\d\d$/.test(y.snowed || '')).sort((a, b) => a.snowed < b.snowed ? 1 : -1)[0], cm = sn && x ? F.daySnow(x.snow, sn.snowed) : null;
+  const rep = !sn ? 'keine Angabe' : `${dm(sn.snowed)}${sn.name ? ` (${sn.name})` : ''}, Menge unbekannt`;
   const row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
-  return `<h2>Wettervorhersage</h2><div class="wxd">${row('Temperatur auf 2.000 m', two(t, '°C', deg))}${row('Sonne', r.c.wetter == null ? 'unbekannt' : `${S.fmt(w.sunH)} von ${c.skiTo - c.skiFrom} h`)}${row('Böen am Berg', w.gust == null ? 'unbekannt' : `bis ${Math.round(w.gust)} km/h`)}${row('Nullgradgrenze', two(z, 'm', m))}${row('Letzter Schneefall', snow)}</div>
+  return `<h2>Wettervorhersage</h2><div class="wxd">${row('Temperatur auf 2.000 m', two(t, '°C', deg))}${row('Sonne', r.c.wetter == null ? 'unbekannt' : `${S.fmt(w.sunH)} von ${c.skiTo - c.skiFrom} h`)}${row('Böen am Berg', w.gust == null ? 'unbekannt' : `bis ${Math.round(w.gust)} km/h`)}${row('Nullgradgrenze', two(z, 'm', m))}${row('Schneefall berechnet', snow)}${row('Schneefall gemeldet', rep)}</div>
   ${sunHint(f, r, day) ? `<p class="msg">${sunHint(f, r, day)} Bewertet wird mit ${S.fmt(w.sunH)} h.</p>` : ''}
-  <p class="mute">Zur Skizeit von ${c.skiFrom} bis ${c.skiTo} Uhr. Schneemenge berechnet für ${heights(f)[1].toLocaleString('de-DE')} m, nicht gemessen.${part}${/^\d{4}-\d\d-\d\d$/.test(rep || '') ? ` Das Gebiet meldet den letzten Schneefall am ${dm(rep)}` : ''}</p>`;
+  <p class="mute">Zur Skizeit von ${c.skiFrom} bis ${c.skiTo} Uhr. Schneemenge berechnet für ${heights(f)[1].toLocaleString('de-DE')} m, nicht gemessen.${part}${cm != null && cm < F.MIN ? ` Für den ${dm(sn.snowed)} ergeben die Wetterdaten weniger als 1 cm, deshalb weichen die beiden Angaben ab.` : ''}</p>`;
 }
 function tripDetail(f) {
   const p = P.price(f, days[st.day]), dt = driveText(f), g = goal(f);

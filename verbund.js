@@ -14,16 +14,21 @@
   const open = (r, v) => v ?? (r.status === 'closed' ? 0 : null);
   const status = l => ['open', 'no_report'].find(s => l.some(r => r.status === s)) || l[0].status;
 
-  // Schneeangaben: Haupteintrag, Lücken aus den Teilen. Schneezustand und Text stammen immer aus derselben Meldung
+  // Schneehöhe usw.: Haupteintrag, Lücken aus den Teilen. Der Schneezustand gilt nur für den Ort, der ihn meldet (siehe local)
   function snow(l) {
-    const out = Object.assign({}, ...l.map(r => Object.fromEntries(Object.entries(r.snow || {}).filter(e => e[1] != null))).reverse()), c = l.find(r => r.snow?.condition_type);
-    if (c) { out.condition_type = c.snow.condition_type; out.condition = c.snow.condition ?? null; }
-    return out;
+    const out = Object.assign({}, ...l.map(r => Object.fromEntries(Object.entries(r.snow || {}).filter(e => e[1] != null))).reverse());
+    return { ...out, condition_type: l[0].snow?.condition_type ?? null, condition: l[0].snow?.condition ?? null };
+  }
+  // Meldungen je Ort: Schneezustand, letzter Schneefall, Zeit und Anteil an den Pistenkilometern
+  function local(l) {
+    const km = l.map(r => r.slopes?.total_km), all = sum(km);
+    return l.map((r, i) => ({ name: l.length > 1 ? r.name : null, part: l.length === 1 ? 1 : all ? km[i] / all : 1 / l.length, type: r.snow?.condition_type ?? null, text: r.snow?.condition ?? null,
+      snowed: r.snow?.last_snowfall ?? null, at: r.lifts_updated_at || r.status_from || r.fetched_at }));
   }
   function report(l) {
     if (l.length === 1) return l[0];
     const on = l.filter(r => r.status === 'open'), t = on.length ? on : l;
-    return { ...l[0], status: status(l), snow: snow(l),
+    return { ...l[0], status: status(l), snow: snow(l), local: local(l),
       slopes: { open_km: sum(l.map(r => open(r, r.slopes?.open_km))), total_km: sum(l.map(r => r.slopes?.total_km)), open: sum(l.map(r => open(r, r.slopes?.open))), total: sum(l.map(r => r.slopes?.total)),
         open_km_estimated: l.some(r => r.slopes?.open_km_estimated) },
       lifts: { open: sum(l.map(r => open(r, r.lifts?.open))), total: sum(l.map(r => r.lifts?.total)) },
@@ -68,6 +73,6 @@
       return v ? { ...f, key, name: v.alt.includes(f.name) ? v.name : f.name } : f;
     }).filter((f, i, a) => a.findIndex(x => x.key === f.key) === i);
   }
-  const api = { LIST, keys, report, details, history, index, favs };
+  const api = { LIST, keys, local, report, details, history, index, favs };
   if (typeof module !== 'undefined') module.exports = api; else root.Verbund = api;
 })(typeof window !== 'undefined' ? window : globalThis);
